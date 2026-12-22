@@ -1,0 +1,249 @@
+(function () {
+  const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
+
+  const STYLES = `
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { margin: 0; padding: 6px 2px; background: transparent; color: #000000; }
+    .widget-banner {
+      font-size: 16px;
+      font-weight: 700;
+      color: #000000;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 14px 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e5e7eb;
+    }
+    .section-block { margin-bottom: 18px; }
+    .section-block:last-child { margin-bottom: 0; }
+    .heading {
+      font-size: 13px;
+      font-weight: 700;
+      color: #000000;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px 0;
+    }
+    .chip-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .item-chip {
+      display: inline-block;
+      background-color: #f3f4f6;
+      color: #000000;
+      border: 1px solid #e5e7eb;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 6px;
+      line-height: 1.3;
+    }
+    a.item-chip {
+      background-color: #eff6ff;
+      border-color: #93c5fd;
+      color: #1d4ed8;
+      text-decoration: underline;
+    }
+    a.item-chip:hover { background-color: #dbeafe; }
+    .date-tag { font-weight: 500; margin-left: 4px; font-size: 13px; }
+    .status-note { font-size: 14px; color: #000000; margin: 0; }
+  `;
+
+  const styleEl = document.createElement("style");
+  styleEl.textContent = STYLES;
+  document.head.appendChild(styleEl);
+
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+
+  const esc = s => String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  const getCell = (r, i) => (i < 0 || !r.c || !r.c[i])
+    ? ""
+    : (r.c[i].f ? String(r.c[i].f).trim() : (r.c[i].v != null ? String(r.c[i].v).trim() : ""));
+
+  const byAlpha = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" });
+  const splitList = raw => String(raw || "").split(",").map(s => s.trim()).filter(Boolean);
+
+  function normDate(raw, dec) {
+    const p = String(raw || "").trim().match(/\d+/g);
+    if (p && p.length) return p[0].padStart(4, "0") + "-" + (p[1] || "00").padStart(2, "0") + "-" + (p[2] || "00").padStart(2, "0");
+    const m = String(dec || "").match(/\d{4}/);
+    return m ? m[0] + "-99-99" : "9999-99-99";
+  }
+
+  function loadTab(tab, cb) {
+    const s = document.createElement("script");
+    s.src = "https://docs." + "google.com" + "/spreadsheets/d/" + SHEET_ID +
+      "/gviz/tq?sheet=" + encodeURIComponent(tab) +
+      "&tqx=out:json;responseHandler:" + cb + "&headers=1";
+    s.onerror = () => {
+      root.innerHTML = `<div class="widget-banner">${esc(displayTitle)}</div><p class="status-note">Could not load archive data right now.</p>`;
+    };
+    document.body.appendChild(s);
+  }
+
+  function buildSection(heading, items, emptyText, showDate) {
+    if (!items.length && !emptyText) return "";
+    if (!items.length) {
+      return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
+    }
+    const chips = items.map(item => {
+      const dateHTML = (showDate && item.labelDate) ? `<span class="date-tag">(${esc(item.labelDate)})</span>` : "";
+      return item.url
+        ? `<a class="item-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}${dateHTML}</a>`
+        : `<span class="item-chip">${esc(item.title)}${dateHTML}</span>`;
+    }).join("");
+    return `<div class="section-block"><p class="heading">${esc(heading)}</p><div class="chip-list">${chips}</div></div>`;
+  }
+
+  const isEvent = typeof EVENT_TITLE !== "undefined";
+  const isStory = typeof STORY_TITLE !== "undefined";
+  const displayTitle = isEvent ? EVENT_TITLE.trim() : (isStory ? STORY_TITLE.trim() : "");
+  const target = displayTitle.toLowerCase();
+
+  if (!target || ["event title here", "story title here", "story title"].includes(target)) {
+    root.innerHTML = `<p class="status-note">Set EVENT_TITLE or STORY_TITLE on line 1 of this embed box.</p>`;
+    return;
+  }
+
+  root.innerHTML = `<div class="widget-banner">${esc(displayTitle)}</div><p class="status-note">Loading archive links...</p>`;
+
+  let personUrlMap = {}, placeUrlMap = {}, storyUrlMap = {}, eventMap = {};
+  let reverseMatchedStories = [];
+  let loaded = 0;
+
+  function onLookupDone() {
+    loaded++;
+    if (loaded === 3) {
+      loadTab(isEvent ? "When" : "Stories", "archiveRenderTarget");
+    }
+  }
+
+  window.archiveLookupWho = res => {
+    if (res && res.status !== "error" && res.table) {
+      const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+      const iN = cols.indexOf("name"), iU = cols.indexOf("who_url");
+      (res.table.rows || []).forEach(r => {
+        const n = getCell(r, iN), u = getCell(r, iU);
+        if (n && u) personUrlMap[n.toLowerCase()] = u;
+      });
+    }
+    onLookupDone();
+  };
+
+  window.archiveLookupWhere = res => {
+    if (res && res.status !== "error" && res.table) {
+      const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+      const iP = cols.findIndex(h => ["place", "places", "location", "name", "page_title", "title"].includes(h));
+      const iU = cols.findIndex(h => ["place_url", "where_url", "url"].includes(h));
+      (res.table.rows || []).forEach(r => {
+        const p = getCell(r, iP), u = getCell(r, iU);
+        if (p && u) placeUrlMap[p.toLowerCase()] = u;
+      });
+    }
+    onLookupDone();
+  };
+
+  window.archiveLookupThird = res => {
+    if (res && res.status !== "error" && res.table) {
+      const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+      if (isEvent) {
+        const iT = cols.findIndex(h => ["story_title", "story title", "page_title", "title", "story"].includes(h));
+        const iU = cols.findIndex(h => ["story_url", "stories_url", "url"].includes(h));
+        const iE = cols.findIndex(h => ["events", "when", "referenced_events", "referenced events"].includes(h));
+        (res.table.rows || []).forEach(r => {
+          const t = getCell(r, iT), u = getCell(r, iU);
+          if (t && u) storyUrlMap[t.toLowerCase()] = u;
+          if (t && iE >= 0 && splitList(getCell(r, iE)).map(e => e.toLowerCase()).includes(target)) {
+            reverseMatchedStories.push(t);
+          }
+        });
+      } else {
+        const iDec = cols.indexOf("decade"), iDate = cols.indexOf("date");
+        const iT = cols.findIndex(h => ["page_title", "page title", "title"].includes(h));
+        const iU = cols.findIndex(h => ["event_url", "event url", "when_url", "url"].includes(h));
+        (res.table.rows || []).forEach(r => {
+          const t = getCell(r, iT);
+          if (t && t.toLowerCase() !== "page_title") {
+            const dec = getCell(r, iDec), dt = getCell(r, iDate);
+            eventMap[t.toLowerCase()] = { url: getCell(r, iU), labelDate: dt || dec, sortKey: normDate(dt, dec) };
+          }
+        });
+      }
+    }
+    onLookupDone();
+  };
+
+  window.archiveRenderTarget = res => {
+    const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
+    if (!res || res.status === "error" || !res.table) {
+      root.innerHTML = banner + `<p class="status-note">Could not load data right now.</p>`;
+      return;
+    }
+
+    const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+    const idx = names => cols.findIndex(h => names.includes(h));
+
+    if (isEvent) {
+      const iT = idx(["page_title", "page title", "title"]);
+      const iP = idx(["people", "referenced people", "referenced_people"]);
+      const iPl = idx(["places", "where", "referenced places", "referenced_places"]);
+      const iS = idx(["stories", "referenced stories", "referenced_stories"]);
+      const row = (res.table.rows || []).find(r => getCell(r, iT).toLowerCase() === target);
+
+      if (!row) {
+        root.innerHTML = banner + `<p class="status-note">No matching event row found yet.</p>`;
+        return;
+      }
+
+      const people = Array.from(new Set(splitList(getCell(row, iP)))).sort(byAlpha)
+        .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
+      const places = Array.from(new Set(splitList(getCell(row, iPl)))).sort(byAlpha)
+        .map(p => ({ title: p, url: placeUrlMap[p.toLowerCase()] || "" }));
+      const directStories = splitList(getCell(row, iS));
+      const stories = Array.from(new Set(directStories.length ? directStories : reverseMatchedStories)).sort(byAlpha)
+        .map(s => ({ title: s, url: storyUrlMap[s.toLowerCase()] || "" }));
+
+      root.innerHTML = banner +
+        buildSection("People Featured in This Event", people, "No people listed yet.", false) +
+        buildSection("Places Featured in This Event", places, "No places listed yet.", false) +
+        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false);
+    } else {
+      const iT = idx(["story_title", "story title", "page_title", "title"]);
+      const iP = idx(["people", "referenced people", "referenced_people"]);
+      const iE = idx(["events", "event", "when", "referenced events", "referenced_events"]);
+      const iPl = idx(["places", "place", "where"]);
+      const row = (res.table.rows || []).find(r => getCell(r, iT).toLowerCase() === target);
+
+      if (!row) {
+        root.innerHTML = banner + `<p class="status-note">No matching story row found yet.</p>`;
+        return;
+      }
+
+      const people = Array.from(new Set(splitList(getCell(row, iP)))).sort(byAlpha)
+        .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
+      const events = Array.from(new Set(splitList(getCell(row, iE)))).map(ev => {
+        const info = eventMap[ev.toLowerCase()] || { url: "", labelDate: "", sortKey: "9999-99-99" };
+        return { title: ev, url: info.url, labelDate: info.labelDate, sortKey: info.sortKey };
+      }).sort((a, b) => a.sortKey !== b.sortKey ? a.sortKey.localeCompare(b.sortKey) : byAlpha(a.title, b.title));
+      const places = Array.from(new Set(splitList(getCell(row, iPl)))).sort(byAlpha)
+        .map(p => ({ title: p, url: placeUrlMap[p.toLowerCase()] || "" }));
+
+      const html = [
+        buildSection("People Featured in This Story", people, "", false),
+        buildSection("Events Featured in This Story", events, "", true),
+        buildSection("Places Featured in This Story", places, "", false)
+      ].filter(Boolean).join("");
+
+      root.innerHTML = banner + (html || `<p class="status-note">No people, events, or places linked yet.</p>`);
+    }
+  };
+
+  loadTab("Who", "archiveLookupWho");
+  loadTab("WHERE", "archiveLookupWhere");
+  loadTab(isEvent ? "Stories" : "When", "archiveLookupThird");
+})();
