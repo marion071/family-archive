@@ -27,11 +27,18 @@
       padding-bottom: 8px;
       border-bottom: 2px solid #e5e7eb;
     }
-    .month-block {
-      margin-bottom: 18px;
+    .current-spotlight {
+      background-color: #ffffff;
+      border: 1.5px solid #93c5fd;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 20px;
     }
-    .month-block:last-child {
-      margin-bottom: 0;
+    .heading-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 8px 0;
     }
     .heading {
       font-size: 13px;
@@ -39,7 +46,27 @@
       color: #000000;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      margin: 0 0 8px 0;
+      margin: 0;
+    }
+    .month-block {
+      margin-bottom: 18px;
+    }
+    .month-block > .heading {
+      margin-bottom: 8px;
+    }
+    .month-block:last-child {
+      margin-bottom: 0;
+    }
+    .current-badge {
+      display: inline-block;
+      background-color: #1d4ed8;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border-radius: 999px;
     }
     .bday-list {
       display: flex;
@@ -121,7 +148,6 @@
     const s = String(raw || "").trim();
     if (!s) return null;
 
-    // Format: YYYY-MM-DD
     const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     if (iso) {
       const m = Number(iso[2]);
@@ -131,7 +157,6 @@
       }
     }
 
-    // Format: YYYY-MON-DD (e.g., 1954-APR-14)
     const yMonD = s.match(/^(\d{4})-([A-Za-z]{3})-(\d{1,2})$/);
     if (yMonD) {
       const mIdx = MONTH_ABBR.indexOf(yMonD[2].toUpperCase());
@@ -141,7 +166,6 @@
       }
     }
 
-    // Format: MM/DD/YYYY or MM/DD
     const slash = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
     if (slash) {
       const m = Number(slash[1]);
@@ -151,7 +175,6 @@
       }
     }
 
-    // Text date like "April 14, 1954" or "Apr 14"
     const parsed = new Date(s);
     if (!isNaN(parsed.getTime()) && /[a-zA-Z]/.test(s)) {
       return {
@@ -162,6 +185,17 @@
     }
 
     return null;
+  }
+
+  function renderChips(entries, mIdx) {
+    return entries.map(p => {
+      const dayLabel = `${MONTH_ABBR[mIdx]} ${String(p.day).padStart(2, "0")}:`;
+      const yearHTML = p.year ? `<span class="year-tag">(b. ${esc(p.year)})</span>` : "";
+      const inner = `<span class="day-tag">${esc(dayLabel)}</span>${esc(p.name)}${yearHTML}`;
+      return p.url
+        ? `<a class="bday-chip" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
+        : `<span class="bday-chip">${inner}</span>`;
+    }).join("");
   }
 
   window.handleFamilyBirthdays = function (response) {
@@ -199,25 +233,38 @@
       });
     });
 
-    const html = byMonth.map((entries, mIdx) => {
-      if (!entries.length) return "";
+    byMonth.forEach(entries => {
       entries.sort((a, b) => a.day !== b.day
         ? a.day - b.day
         : a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    });
 
-      const chips = entries.map(p => {
-        const dayLabel = `${MONTH_ABBR[mIdx]} ${String(p.day).padStart(2, "0")}:`;
-        const yearHTML = p.year ? `<span class="year-tag">(b. ${esc(p.year)})</span>` : "";
-        const inner = `<span class="day-tag">${esc(dayLabel)}</span>${esc(p.name)}${yearHTML}`;
-        return p.url
-          ? `<a class="bday-chip" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
-          : `<span class="bday-chip">${inner}</span>`;
-      }).join("");
+    const currentMonthIdx = new Date().getMonth();
+    const currentEntries = byMonth[currentMonthIdx] || [];
+    const currentBody = currentEntries.length
+      ? `<div class="bday-list">${renderChips(currentEntries, currentMonthIdx)}</div>`
+      : `<p class="status-note">No family birthdays in ${esc(MONTH_NAMES[currentMonthIdx])}.</p>`;
 
-      return `<div class="month-block"><p class="heading">${esc(MONTH_NAMES[mIdx])}</p><div class="bday-list">${chips}</div></div>`;
+    const spotlightHTML = `
+      <div class="current-spotlight">
+        <div class="heading-row">
+          <p class="heading">${esc(MONTH_NAMES[currentMonthIdx])}</p>
+          <span class="current-badge">This Month</span>
+        </div>
+        ${currentBody}
+      </div>
+    `;
+
+    const fullCalendarHTML = byMonth.map((entries, mIdx) => {
+      if (!entries.length) return "";
+      const isCurrent = mIdx === currentMonthIdx;
+      const headingHTML = isCurrent
+        ? `<div class="heading-row"><p class="heading">${esc(MONTH_NAMES[mIdx])}</p><span class="current-badge">This Month</span></div>`
+        : `<p class="heading">${esc(MONTH_NAMES[mIdx])}</p>`;
+      return `<div class="month-block">${headingHTML}<div class="bday-list">${renderChips(entries, mIdx)}</div></div>`;
     }).filter(Boolean).join("");
 
-    root.innerHTML = banner + (html || `<p class="status-note">No living birthdays with month and day found yet.</p>`);
+    root.innerHTML = banner + spotlightHTML + (fullCalendarHTML || `<p class="status-note">No living birthdays with month and day found yet.</p>`);
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
