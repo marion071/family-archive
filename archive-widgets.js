@@ -142,6 +142,7 @@
     let whenList = [];
     let storyList = [];
     let placeList = [];
+    let recipeList = [];
     let placeUrlMap = {};
 
     const hasPerson = raw => splitList(raw).map(p => p.toLowerCase()).includes(target);
@@ -208,13 +209,29 @@
             .map(pl => ({ title: pl, url: placeUrlMap[pl.toLowerCase()] || "" }));
         }
       }
+      loadTab("RECIPES", "archiveWhoRecipes");
+    };
+
+    window.archiveWhoRecipes = res => {
+      if (res && res.status !== "error" && res.table) {
+        const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+        const idx = names => cols.findIndex(h => names.includes(h));
+        const iName = idx(["recipe_name", "recipe name", "page_title", "title"]),
+              iUrl = idx(["recipe_url", "recipe url", "url"]),
+              iPeople = idx(["people", "referenced people", "referenced_people"]);
+        recipeList = (res.table.rows || [])
+          .filter(r => getCell(r, iName) && getCell(r, iName).toLowerCase() !== "recipe_name" && hasPerson(getCell(r, iPeople)))
+          .map(r => ({ title: getCell(r, iName), url: getCell(r, iUrl) }))
+          .sort((a, b) => byAlpha(a.title, b.title));
+      }
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
       const html = [
         buildSection("Featured in the Book of When", whenList, "", true),
         buildSection("Featured in the Book of Stories", storyList, "", true),
-        buildSection("Related Places", placeList, "", false)
+        buildSection("Related Places", placeList, "", false),
+        buildSection("Associated Recipes", recipeList, "", false)
       ].filter(Boolean).join("");
-      root.innerHTML = banner + (html || `<p class="status-note">No events, stories, or places linked yet.</p>`);
+      root.innerHTML = banner + (html || `<p class="status-note">No events, stories, places, or recipes linked yet.</p>`);
     };
 
     loadTab("When", "archiveWhoWhen");
