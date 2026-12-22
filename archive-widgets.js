@@ -111,10 +111,11 @@
   const isEvent = typeof EVENT_TITLE !== "undefined";
   const isStory = typeof STORY_TITLE !== "undefined";
   const isPlace = typeof PLACE_NAME !== "undefined";
+  const isPerson = typeof PERSON_NAME !== "undefined";
 
   const displayTitle = isEvent
     ? EVENT_TITLE.trim()
-    : (isStory ? STORY_TITLE.trim() : (isPlace ? PLACE_NAME.trim() : ""));
+    : (isStory ? STORY_TITLE.trim() : (isPlace ? PLACE_NAME.trim() : (isPerson ? PERSON_NAME.trim() : "")));
   const target = displayTitle.toLowerCase();
 
   const placeholders = [
@@ -122,18 +123,106 @@
     "story title here",
     "story title",
     "paste place name here",
-    "place name here"
+    "place name here",
+    "paste person name here",
+    "person name here"
   ];
 
   if (!target || placeholders.includes(target)) {
-    root.innerHTML = `<p class="status-note">Set EVENT_TITLE, STORY_TITLE, or PLACE_NAME on line 1 of this embed box.</p>`;
+    root.innerHTML = `<p class="status-note">Set PERSON_NAME, EVENT_TITLE, STORY_TITLE, or PLACE_NAME on line 1 of this embed box.</p>`;
     return;
   }
 
   root.innerHTML = `<div class="widget-banner">${esc(displayTitle)}</div><p class="status-note">Loading archive links...</p>`;
 
   /* =========================================================
-     MODE A: BOOK OF WHERE (PLACE_NAME)
+     MODE A: BOOK OF WHO (PERSON_NAME)
+     ========================================================= */
+  if (isPerson) {
+    let whenList = [];
+    let storyList = [];
+    let placeList = [];
+    let placeUrlMap = {};
+
+    const hasPerson = raw => splitList(raw).map(p => p.toLowerCase()).includes(target);
+
+    window.archiveWhoWhen = res => {
+      if (res && res.status !== "error" && res.table) {
+        const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+        const idx = names => cols.findIndex(h => names.includes(h));
+        const iDec = idx(["decade"]), iDate = idx(["date"]), iT = idx(["page_title", "page title", "title"]),
+              iU = idx(["event_url", "event url", "story_url", "when_url", "url"]),
+              iP = idx(["people", "referenced people", "referenced_people"]);
+        whenList = (res.table.rows || [])
+          .filter(r => getCell(r, iT) && getCell(r, iT).toLowerCase() !== "page_title" && hasPerson(getCell(r, iP)))
+          .map(r => {
+            const dec = getCell(r, iDec), dt = getCell(r, iDate);
+            return { title: getCell(r, iT), url: getCell(r, iU), labelDate: dt || dec, sortKey: normDate(dt, dec) };
+          })
+          .sort((a, b) => a.sortKey !== b.sortKey ? a.sortKey.localeCompare(b.sortKey) : byAlpha(a.title, b.title));
+      }
+      loadTab("Stories", "archiveWhoStories");
+    };
+
+    window.archiveWhoStories = res => {
+      if (res && res.status !== "error" && res.table) {
+        const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+        const idx = names => cols.findIndex(h => names.includes(h));
+        const iDec = idx(["decade"]), iDate = idx(["date"]), iT = idx(["story_title", "story title", "page_title", "title"]),
+              iU = idx(["story_url", "story url", "stories_url", "url"]),
+              iP = idx(["people", "referenced people", "referenced_people"]);
+        storyList = (res.table.rows || [])
+          .filter(r => getCell(r, iT) && getCell(r, iT).toLowerCase() !== "story_title" && hasPerson(getCell(r, iP)))
+          .map(r => {
+            const dec = getCell(r, iDec), dt = getCell(r, iDate);
+            return { title: getCell(r, iT), url: getCell(r, iU), labelDate: dt || dec, sortKey: normDate(dt, dec) };
+          })
+          .sort((a, b) => a.sortKey !== b.sortKey ? a.sortKey.localeCompare(b.sortKey) : byAlpha(a.title, b.title));
+      }
+      loadTab("WHERE", "archiveWhoWhere");
+    };
+
+    window.archiveWhoWhere = res => {
+      placeUrlMap = {};
+      if (res && res.status !== "error" && res.table) {
+        const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+        const idx = names => cols.findIndex(h => names.includes(h));
+        const iPl = idx(["place", "places", "location", "name", "page_title", "title"]),
+              iU = idx(["place_url", "place url", "where_url", "url"]);
+        (res.table.rows || []).forEach(r => {
+          const pl = getCell(r, iPl), u = getCell(r, iU);
+          if (pl && u) placeUrlMap[pl.toLowerCase()] = u;
+        });
+      }
+      loadTab("Who", "archiveWhoSelf");
+    };
+
+    window.archiveWhoSelf = res => {
+      if (res && res.status !== "error" && res.table) {
+        const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+        const idx = names => cols.findIndex(h => names.includes(h));
+        const iName = idx(["name"]), iPl = idx(["places", "place", "where"]);
+        const row = (res.table.rows || []).find(r => getCell(r, iName).toLowerCase() === target);
+        if (row) {
+          placeList = Array.from(new Set(splitList(getCell(row, iPl)))).sort(byAlpha)
+            .map(pl => ({ title: pl, url: placeUrlMap[pl.toLowerCase()] || "" }));
+        }
+      }
+      const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
+      const html = [
+        buildSection("Featured in the Book of When", whenList, "", true),
+        buildSection("Featured in the Book of Stories", storyList, "", true),
+        buildSection("Related Places", placeList, "", false)
+      ].filter(Boolean).join("");
+      root.innerHTML = banner + (html || `<p class="status-note">No events, stories, or places linked yet.</p>`);
+    };
+
+    loadTab("When", "archiveWhoWhen");
+    return;
+  }
+
+  /* =========================================================
+     MODE B: BOOK OF WHERE (PLACE_NAME)
      ========================================================= */
   if (isPlace) {
     let matchedPeople = [];
@@ -209,7 +298,7 @@
   }
 
   /* =========================================================
-     MODE B & C: BOOK OF WHEN (EVENT_TITLE) & STORIES (STORY_TITLE)
+     MODE C & D: BOOK OF WHEN (EVENT_TITLE) & STORIES (STORY_TITLE)
      ========================================================= */
   let personUrlMap = {}, placeUrlMap = {}, storyUrlMap = {}, eventMap = {};
   let reverseMatchedStories = [];
