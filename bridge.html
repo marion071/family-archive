@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+  window.addEventListener("message", function (e) {
+    if (!e.data || !e.data.type) return;
+    if (e.data.type === "SET_PERSON" && e.data.name) {
+      try {
+        localStorage.setItem("bookOfWho_person", JSON.stringify({
+          name: e.data.name,
+          ts: Date.now()
+        }));
+      } catch (err) {}
+    } else if (e.data.type === "GET_PERSON") {
+      var name = "";
+      try {
+        var raw = localStorage.getItem("bookOfWho_person");
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.name && (Date.now() - parsed.ts < 15 * 60 * 1000)) {
+            name = parsed.name;
+          }
+          localStorage.removeItem("bookOfWho_person");
+        }
+      } catch (err) {}
+      e.source.postMessage({ type: "PERSON_RESULT", name: name }, "*");
+    }
+  });
+  if (window.parent) {
+    window.parent.postMessage({ type: "BRIDGE_READY" }, "*");
+  }
+</script>
+</body>
+</html>
