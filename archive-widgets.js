@@ -588,7 +588,7 @@
         if ((prevItem && prevUrl) || (nextItem && nextUrl)) {
           navHTML += `<div class="event-nav-bar">`;
           if (prevItem && prevUrl) {
-            navHTML += `<a class="event-nav-btn prev" href="${esc(prevUrl)}" target="_top">` +
+            navHTML += `<a class="event-nav-btn prev" href="${esc(prevUrl)}" target="_blank">` +
               `<span class="event-nav-dir">&larr; Previous Event</span>` +
               `<span class="event-nav-title">${esc(prevItem.title)}</span>` +
               (prevDate ? `<span class="event-nav-date">${esc(prevDate)}</span>` : ``) +
@@ -598,7 +598,7 @@
           }
 
           if (nextItem && nextUrl) {
-            navHTML += `<a class="event-nav-btn next" href="${esc(nextUrl)}" target="_top">` +
+            navHTML += `<a class="event-nav-btn next" href="${esc(nextUrl)}" target="_blank">` +
               `<span class="event-nav-dir">Next Event &rarr;</span>` +
               `<span class="event-nav-title">${esc(nextItem.title)}</span>` +
               (nextDate ? `<span class="event-nav-date">${esc(nextDate)}</span>` : ``) +
