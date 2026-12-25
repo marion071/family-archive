@@ -1,6 +1,7 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
+  const CHARTS_PAGE_URL = "https://sites." + "google.com" + "/view/book-of-who2/who--index/family-charts";
   const BRIDGE_URL = "https://" + "marion071.github.io" + "/family-archive/bridge.html";
 
   let bridgedPersonName = "";
@@ -11,13 +12,22 @@
   bridgeFrame.style.display = "none";
   document.body.appendChild(bridgeFrame);
 
+  function sendToBridge(name) {
+    if (!name) return;
+    try {
+      if (bridgeFrame.contentWindow) {
+        bridgeFrame.contentWindow.postMessage({ type: "SET_PERSON", name: name }, "*");
+      }
+    } catch (e) {}
+  }
+
   window.addEventListener("message", function (e) {
     if (!e.data) return;
     if (e.data.type === "BRIDGE_READY" && bridgeFrame.contentWindow) {
       try {
         bridgeFrame.contentWindow.postMessage({ type: "GET_PERSON" }, "*");
       } catch (err) {}
-    } else if ((e.data.type === "CURRENT_PERSON" || e.data.type === "SET_PERSON") && e.data.name) {
+    } else if ((e.data.type === "PERSON_RESULT" || e.data.type === "SET_PERSON") && e.data.name) {
       bridgedPersonName = String(e.data.name).trim();
       if (applyPrefillCallback) applyPrefillCallback(bridgedPersonName);
     }
@@ -39,6 +49,11 @@
     }
     if (cell.v === null || cell.v === undefined) return "";
     return String(cell.v).trim();
+  }
+
+  function cleanNoteName(raw) {
+    const m = String(raw || "").trim().match(/^(.*?)\s*(\([^)]*\))$/);
+    return (m ? m[1] : String(raw || "")).trim();
   }
 
   function ordinal(n) {
@@ -111,11 +126,11 @@
     rows.forEach(r => {
       const name = getCell(r, iName);
       if (!name || name.toLowerCase() === "name") return;
-      const mom = getCell(r, iMom);
-      const dad = getCell(r, iDad);
+      const mom = cleanNoteName(getCell(r, iMom));
+      const dad = cleanNoteName(getCell(r, iDad));
       const rawSpouse = getCell(r, iSpouse);
       const spouses = rawSpouse
-        ? rawSpouse.split(",").map(s => s.trim()).filter(Boolean)
+        ? rawSpouse.split(",").map(s => cleanNoteName(s)).filter(Boolean)
         : [];
       const url = getCell(r, iUrl);
 
@@ -189,13 +204,28 @@
       return `<span class="${cls}">${escapeHTML(name)}</span>`;
     }
 
+    function footerLinksHTML(nameA) {
+      const pA = people.get(nameA);
+      const chartUrl = `${CHARTS_PAGE_URL}?person=${encodeURIComponent(nameA)}`;
+      const links = [
+        `<a id="rfChartsLink" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:700;color:#000000;text-decoration:underline;">View ${escapeHTML(nameA)}'s Family Charts &rarr;</a>`
+      ];
+      if (pA && pA.url) {
+        links.push(`<a href="${escapeHTML(pA.url)}" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:700;color:#000000;text-decoration:underline;">Open ${escapeHTML(nameA)}'s Profile &rarr;</a>`);
+      }
+      return `<div style="margin-top:14px;padding-top:10px;border-top:1px solid #e0d8cb;display:flex;flex-wrap:wrap;gap:14px;">${links.join("")}</div>`;
+    }
+
     function calculate() {
       const a = selA.value;
       const b = selB.value;
       if (!a || !b) return;
 
+      sendToBridge(a);
+
       if (a === b) {
-        out.innerHTML = `<div class="rf-headline">That's the same person!</div>`;
+        out.innerHTML = `<div class="rf-headline">That's the same person!</div>${footerLinksHTML(a)}`;
+        wireFooter(a);
         return;
       }
 
@@ -216,7 +246,9 @@
           <div class="rf-headline">${escapeHTML(b)} is ${escapeHTML(a)}'s ${escapeHTML(rel)}</div>
           ${commonNote}
           <div class="rf-chain">${chainHTML}</div>
+          ${footerLinksHTML(a)}
         `;
+        wireFooter(a);
         return;
       }
 
@@ -226,7 +258,9 @@
         out.innerHTML = `
           <div class="rf-headline">${escapeHTML(b)} is ${escapeHTML(a)}'s Spouse</div>
           <div class="rf-chain">${formatNode(a, false)}<span class="rf-arrow">+</span>${formatNode(b, false)}</div>
+          ${footerLinksHTML(a)}
         `;
+        wireFooter(a);
         return;
       }
 
@@ -238,7 +272,9 @@
             out.innerHTML = `
               <div class="rf-headline">${escapeHTML(b)} is the Spouse of ${escapeHTML(a)}'s ${escapeHTML(rel)} (${escapeHTML(sp)})</div>
               <div class="rf-ancestor">Connected through marriage to <strong>${escapeHTML(sp)}</strong>.</div>
+              ${footerLinksHTML(a)}
             `;
+            wireFooter(a);
             return;
           }
         }
@@ -252,7 +288,9 @@
             out.innerHTML = `
               <div class="rf-headline">${escapeHTML(b)} is ${escapeHTML(a)}'s Spouse's ${escapeHTML(rel)} (via ${escapeHTML(sp)})</div>
               <div class="rf-ancestor">Connected through ${escapeHTML(a)}'s spouse <strong>${escapeHTML(sp)}</strong>.</div>
+              ${footerLinksHTML(a)}
             `;
+            wireFooter(a);
             return;
           }
         }
@@ -261,12 +299,49 @@
       out.innerHTML = `
         <div class="rf-headline">No direct blood or single-marriage path found yet</div>
         <div class="rf-ancestor">They may be connected through two marriages (such as an in-law's relative) or a branch not yet linked in the Who sheet.</div>
+        ${footerLinksHTML(a)}
       `;
+      wireFooter(a);
+    }
+
+    function wireFooter(nameA) {
+      const cLink = document.getElementById("rfChartsLink");
+      if (cLink) {
+        cLink.addEventListener("mouseenter", () => sendToBridge(nameA));
+        cLink.addEventListener("click", () => sendToBridge(nameA));
+      }
     }
 
     const sortedNames = Array.from(people.keys()).sort((x, y) =>
       x.localeCompare(y, undefined, { sensitivity: "base" })
     );
+
+    // Add quick type-to-filter inputs above both dropdowns
+    function attachFilter(selectEl, placeholderText) {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = placeholderText;
+      input.style.cssText = "padding:7px 9px;font-size:13.5px;border:1px solid #bfb5a4;border-radius:6px;background:#fff;color:#000;margin-bottom:4px;";
+      selectEl.parentNode.insertBefore(input, selectEl);
+
+      input.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase();
+        const current = selectEl.value;
+        const filtered = sortedNames.filter(n => !q || n.toLowerCase().includes(q));
+        if (filtered.length === 0) {
+          selectEl.innerHTML = `<option value="">No matching names</option>`;
+          return;
+        }
+        selectEl.innerHTML = filtered
+          .map(n => `<option value="${escapeHTML(n)}" ${n === current ? "selected" : ""}>${escapeHTML(n)}</option>`)
+          .join("");
+        if (!filtered.includes(current)) {
+          selectEl.value = filtered[0];
+        }
+        calculate();
+      });
+    }
+
     const optionsHTML = sortedNames
       .map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`)
       .join("");
@@ -274,6 +349,9 @@
     selA.innerHTML = optionsHTML;
     selB.innerHTML = optionsHTML;
     if (sortedNames.length > 1) selB.selectedIndex = 1;
+
+    attachFilter(selA, "Type to filter Person 1...");
+    attachFilter(selB, "Type to filter Person 2...");
 
     function applyPrefill(rawName) {
       const match = resolveName(rawName);
@@ -306,6 +384,12 @@
     });
 
     calculate();
+
+    try {
+      if (bridgeFrame.contentWindow) {
+        bridgeFrame.contentWindow.postMessage({ type: "GET_PERSON" }, "*");
+      }
+    } catch (err) {}
   };
 
   function init() {
