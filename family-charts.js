@@ -46,8 +46,12 @@
       width: 190px;
     }
     .fc-select {
-      min-width: 220px;
+      min-width: 230px;
       max-width: 100%;
+    }
+    .fc-match-count {
+      font-size: 12.5px;
+      color: #444444;
     }
     .fc-profile-link {
       margin-left: auto;
@@ -723,91 +727,62 @@
       `;
     }
 
-    function renderAll(filterText = "") {
-      const me = peopleMap[selectedKey] || peopleList[0];
-      if (!me) {
-        root.innerHTML = `<p class="status-note">No people found in the Who sheet.</p>`;
-        return;
+    function buildOptionsHTML(filterText) {
+      const q = (filterText || "").trim().toLowerCase();
+      const matches = peopleList.filter(p => !q || p.name.toLowerCase().includes(q));
+      if (matches.length === 0) {
+        return {
+          count: 0,
+          singleKey: "",
+          html: `<option value="">No matching names</option>`
+        };
       }
-
-      const q = filterText.trim().toLowerCase();
-      const filteredOptions = peopleList.filter(p => !q || p.name.toLowerCase().includes(q));
-      if (filteredOptions.length > 0 && !filteredOptions.some(p => p.key === me.key)) {
-        filteredOptions.unshift(me);
-      }
-
-      const optionsHTML = filteredOptions.map(p => {
+      const html = matches.map(p => {
         const yr = getYear(p.birth);
         const label = yr ? `${p.name} (b. ${yr})` : p.name;
-        return `<option value="${escapeHTML(p.key)}" ${p.key === me.key ? "selected" : ""}>${escapeHTML(label)}</option>`;
+        return `<option value="${escapeHTML(p.key)}" ${p.key === selectedKey ? "selected" : ""}>${escapeHTML(label)}</option>`;
       }).join("");
+      return {
+        count: matches.length,
+        singleKey: matches.length === 1 ? matches[0].key : "",
+        html
+      };
+    }
 
-      const profileLink = me.url
-        ? `<a class="fc-profile-link" href="${escapeHTML(me.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHTML(me.name)}'s Profile Page &rarr;</a>`
-        : "";
+    function renderChartBody() {
+      const me = peopleMap[selectedKey] || peopleList[0];
+      if (!me) return;
 
-      let bodyHTML = "";
-      if (activeTab === "ancestors") bodyHTML = renderAncestors(me);
-      else if (activeTab === "descendants") bodyHTML = renderDescendants(me);
-      else bodyHTML = renderKinship(me);
+      const profileWrap = root.querySelector("#fcProfileWrap");
+      if (profileWrap) {
+        profileWrap.innerHTML = me.url
+          ? `<a class="fc-profile-link" href="${escapeHTML(me.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHTML(me.name)}'s Profile Page &rarr;</a>`
+          : "";
+      }
 
-      root.innerHTML = `
-        <div class="fc-controls">
-          <label for="fcSearch">Person:</label>
-          <input id="fcSearch" class="fc-search" type="text" placeholder="Type to filter list..." value="${escapeHTML(filterText)}" />
-          <select id="fcSelect" class="fc-select">${optionsHTML}</select>
-          ${profileLink}
-        </div>
-        <div class="fc-tabs">
-          <button type="button" class="fc-tab ${activeTab === "ancestors" ? "active" : ""}" data-tab="ancestors">Ancestors (Pedigree)</button>
-          <button type="button" class="fc-tab ${activeTab === "descendants" ? "active" : ""}" data-tab="descendants">Descendants</button>
-          <button type="button" class="fc-tab ${activeTab === "kinship" ? "active" : ""}" data-tab="kinship">All Relatives (Kinship Map)</button>
-        </div>
-        <div>${bodyHTML}</div>
-      `;
+      const bodyWrap = root.querySelector("#fcBodyWrap");
+      if (!bodyWrap) return;
 
-      const searchInput = root.querySelector("#fcSearch");
-      const selectEl = root.querySelector("#fcSelect");
+      if (activeTab === "ancestors") bodyWrap.innerHTML = renderAncestors(me);
+      else if (activeTab === "descendants") bodyWrap.innerHTML = renderDescendants(me);
+      else bodyWrap.innerHTML = renderKinship(me);
 
-      searchInput.addEventListener("input", e => {
-        const val = e.target.value;
-        const pos = e.target.selectionStart;
-        renderAll(val);
-        const newInput = root.querySelector("#fcSearch");
-        if (newInput) {
-          newInput.focus();
-          newInput.setSelectionRange(pos, pos);
-        }
-      });
-
-      selectEl.addEventListener("change", e => {
-        selectedKey = e.target.value;
-        renderAll("");
-      });
-
-      root.querySelectorAll(".fc-tab").forEach(btn => {
-        btn.addEventListener("click", () => {
-          activeTab = btn.getAttribute("data-tab");
-          renderAll(searchInput.value);
-        });
-      });
-
-      root.querySelectorAll("[data-focus]").forEach(btn => {
+      bodyWrap.querySelectorAll("[data-focus]").forEach(btn => {
         btn.addEventListener("click", () => {
           selectedKey = btn.getAttribute("data-focus");
-          renderAll("");
+          renderShell();
         });
       });
 
-      const depthEl = root.querySelector("#pedDepth");
+      const depthEl = bodyWrap.querySelector("#pedDepth");
       if (depthEl) {
         depthEl.addEventListener("change", e => {
           pedGenerations = Number(e.target.value);
-          renderAll(searchInput.value);
+          renderChartBody();
         });
       }
 
-      root.querySelectorAll("[data-toggle]").forEach(btn => {
+      bodyWrap.querySelectorAll("[data-toggle]").forEach(btn => {
         btn.addEventListener("click", () => {
           const li = btn.closest("li");
           const childUl = li ? li.querySelector(":scope > ul") : null;
@@ -819,7 +794,78 @@
       });
     }
 
-    renderAll("");
+    function renderShell() {
+      const me = peopleMap[selectedKey] || peopleList[0];
+      if (!me) {
+        root.innerHTML = `<p class="status-note">No people found in the Who sheet.</p>`;
+        return;
+      }
+
+      const opts = buildOptionsHTML("");
+
+      root.innerHTML = `
+        <div class="fc-controls">
+          <label for="fcSearch">Person:</label>
+          <input id="fcSearch" class="fc-search" type="text" placeholder="Type to filter list..." value="" />
+          <select id="fcSelect" class="fc-select">${opts.html}</select>
+          <span id="fcMatchCount" class="fc-match-count"></span>
+          <span id="fcProfileWrap" style="margin-left:auto;"></span>
+        </div>
+        <div class="fc-tabs">
+          <button type="button" class="fc-tab ${activeTab === "ancestors" ? "active" : ""}" data-tab="ancestors">Ancestors (Pedigree)</button>
+          <button type="button" class="fc-tab ${activeTab === "descendants" ? "active" : ""}" data-tab="descendants">Descendants</button>
+          <button type="button" class="fc-tab ${activeTab === "kinship" ? "active" : ""}" data-tab="kinship">All Relatives (Kinship Map)</button>
+        </div>
+        <div id="fcBodyWrap"></div>
+      `;
+
+      const searchInput = root.querySelector("#fcSearch");
+      const selectEl = root.querySelector("#fcSelect");
+      const countEl = root.querySelector("#fcMatchCount");
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value;
+        const res = buildOptionsHTML(q);
+        selectEl.innerHTML = res.html;
+        if (q.trim() === "") {
+          countEl.textContent = "";
+          selectEl.value = selectedKey;
+        } else if (res.count === 0) {
+          countEl.textContent = "0 matches";
+        } else if (res.count === 1) {
+          countEl.textContent = "1 match";
+          selectedKey = res.singleKey;
+          selectEl.value = selectedKey;
+          renderChartBody();
+        } else {
+          countEl.textContent = `${res.count} matches`;
+          if (selectEl.value) {
+            selectedKey = selectEl.value;
+            renderChartBody();
+          }
+        }
+      });
+
+      selectEl.addEventListener("change", () => {
+        if (selectEl.value) {
+          selectedKey = selectEl.value;
+          renderChartBody();
+        }
+      });
+
+      root.querySelectorAll(".fc-tab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeTab = btn.getAttribute("data-tab");
+          root.querySelectorAll(".fc-tab").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          renderChartBody();
+        });
+      });
+
+      renderChartBody();
+    }
+
+    renderShell();
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
