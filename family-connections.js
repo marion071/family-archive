@@ -1,7 +1,7 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
-  const CHARTS_PAGE_URL = "https://sites.google.com/view/book-of-who2/family-charts";
+  const CHARTS_PAGE_URL = "https://google.com";
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
   const STYLES = `
@@ -161,6 +161,15 @@
     return `${escapeHTML(cleanName)}${suffix}`;
   }
 
+  function rememberSelectedPerson(name) {
+    try {
+      localStorage.setItem("bookOfWho_selectedChartPerson", JSON.stringify({
+        name: name,
+        ts: Date.now()
+      }));
+    } catch (e) {}
+  }
+
   const target = (typeof PERSON_NAME !== "undefined" ? PERSON_NAME : "").trim().toLowerCase();
 
   if (!target || target === "person name" || target === "paste person name here") {
@@ -275,9 +284,15 @@
       : `<p class="status-note">No connections listed yet.</p>`;
 
     const chartUrl = `${CHARTS_PAGE_URL}?person=${encodeURIComponent(me.name)}`;
-    const btnHTML = `<div class="chart-link-wrap"><a class="chart-btn" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer">View Family Charts &rarr;</a></div>`;
+    const btnHTML = `<div class="chart-link-wrap"><a id="openChartsBtn" class="chart-btn" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer">View Family Charts &rarr;</a></div>`;
 
     container.innerHTML = `${topHTML}<p class="heading">Family Connections</p>${listHTML}${btnHTML}`;
+
+    const btn = container.querySelector("#openChartsBtn");
+    if (btn) {
+      btn.addEventListener("click", () => rememberSelectedPerson(me.name));
+      btn.addEventListener("auxclick", () => rememberSelectedPerson(me.name));
+    }
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
