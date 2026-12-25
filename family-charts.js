@@ -749,12 +749,36 @@
       const me = peopleMap[selectedKey] || peopleList[0];
       if (!me) return;
 
-      const profileWrap = root.querySelector("#fcProfileWrap");
+    /*
+    const profileWrap = root.querySelector("#fcProfileWrap");
       if (profileWrap) {
         profileWrap.innerHTML = me.url
           ? `<a class="fc-profile-link" href="${escapeHTML(me.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHTML(me.name)}'s Profile Page &rarr;</a>`
           : "";
       }
+      */
+      try {
+        if (bridgeFrame.contentWindow) {
+          bridgeFrame.contentWindow.postMessage({ type: "SET_PERSON", name: me.name }, "*");
+        }
+      } catch (e) {}
+
+      const profileWrap = root.querySelector("#fcProfileWrap");
+      if (profileWrap) {
+        const relUrl = "https://sites." + "google.com" + "/view/book-of-who2/who--index/how-are-we-related?person=" + encodeURIComponent(me.name);
+        const relLink = `<a id="fcRelLink" class="fc-profile-link" href="${escapeHTML(relUrl)}" target="_blank" rel="noopener noreferrer">How Are We Related? &rarr;</a>`;
+        const profLink = me.url
+          ? `<a class="fc-profile-link" href="${escapeHTML(me.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHTML(me.name)}'s Profile Page &rarr;</a>`
+          : "";
+        profileWrap.innerHTML = [relLink, profLink].filter(Boolean).join(" &nbsp;|&nbsp; ");
+        const rEl = profileWrap.querySelector("#fcRelLink");
+        if (rEl) {
+          rEl.addEventListener("mouseenter", () => {
+            try { bridgeFrame.contentWindow.postMessage({ type: "SET_PERSON", name: me.name }, "*"); } catch (e) {}
+          });
+        }
+      }
+      
 
       const bodyWrap = root.querySelector("#fcBodyWrap");
       if (!bodyWrap) return;
