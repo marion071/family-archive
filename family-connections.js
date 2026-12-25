@@ -1,6 +1,7 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
+  const CHARTS_PAGE_URL = "https://sites.google.com/view/book-of-who2/family-charts";
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
   const STYLES = `
@@ -48,6 +49,23 @@
     a.rel-link {
       color: #000000;
       text-decoration: underline;
+    }
+    .chart-link-wrap {
+      margin-top: 14px;
+    }
+    a.chart-btn {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #000000;
+      text-decoration: none;
+      border: 1.5px solid #000000;
+      padding: 5px 10px;
+      border-radius: 4px;
+      background: #ffffff;
+    }
+    a.chart-btn:hover {
+      background: #f2f2f2;
     }
     .status-note {
       font-family: Arial, Helvetica, sans-serif;
@@ -256,7 +274,10 @@
       ? `<ul class="connections">${items.join("")}</ul>`
       : `<p class="status-note">No connections listed yet.</p>`;
 
-    container.innerHTML = `${topHTML}<p class="heading">Family Connections</p>${listHTML}`;
+    const chartUrl = `${CHARTS_PAGE_URL}?person=${encodeURIComponent(me.name)}`;
+    const btnHTML = `<div class="chart-link-wrap"><a class="chart-btn" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer">View Family Charts &rarr;</a></div>`;
+
+    container.innerHTML = `${topHTML}<p class="heading">Family Connections</p>${listHTML}${btnHTML}`;
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
