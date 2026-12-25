@@ -2,6 +2,7 @@
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
   const CHARTS_PAGE_URL = "https://sites." + "google.com" + "/view/book-of-who2/who--index/family-charts";
+  const RELATED_PAGE_URL = "https://sites." + "google.com" + "/view/book-of-who2/who--index/how-are-we-related";
   const BRIDGE_URL = "https://" + "marion071.github.io" + "/family-archive/bridge.html";
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -53,6 +54,9 @@
     }
     .chart-link-wrap {
       margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
     a.chart-btn {
       display: inline-block;
@@ -300,14 +304,25 @@
       : `<p class="status-note">No connections listed yet.</p>`;
 
     const chartUrl = `${CHARTS_PAGE_URL}?person=${encodeURIComponent(me.name)}`;
-    const btnHTML = `<div class="chart-link-wrap"><a id="openChartsBtn" class="chart-btn" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer">View Family Charts &rarr;</a></div>`;
+    const relatedUrl = `${RELATED_PAGE_URL}?person=${encodeURIComponent(me.name)}`;
+    const btnHTML = `
+      <div class="chart-link-wrap">
+        <a id="openChartsBtn" class="chart-btn" href="${escapeHTML(chartUrl)}" target="_blank" rel="noopener noreferrer">View Family Charts &rarr;</a>
+        <a id="openRelatedBtn" class="chart-btn" href="${escapeHTML(relatedUrl)}" target="_blank" rel="noopener noreferrer">How Are We Related? &rarr;</a>
+      </div>`;
 
     container.innerHTML = `${topHTML}<p class="heading">Family Connections</p>${listHTML}${btnHTML}`;
 
-    const btn = container.querySelector("#openChartsBtn");
-    if (btn) {
-      btn.addEventListener("mouseenter", () => sendToBridge(me.name));
-      btn.addEventListener("click", () => sendToBridge(me.name));
+    const chartBtn = container.querySelector("#openChartsBtn");
+    if (chartBtn) {
+      chartBtn.addEventListener("mouseenter", () => sendToBridge(me.name));
+      chartBtn.addEventListener("click", () => sendToBridge(me.name));
+    }
+
+    const relatedBtn = container.querySelector("#openRelatedBtn");
+    if (relatedBtn) {
+      relatedBtn.addEventListener("mouseenter", () => sendToBridge(me.name));
+      relatedBtn.addEventListener("click", () => sendToBridge(me.name));
     }
   };
 
