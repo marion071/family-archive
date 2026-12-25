@@ -1,6 +1,27 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
+  const BRIDGE_URL = "https://" + "marion071.github.io" + "/family-archive/bridge.html";
+
+  let bridgedPersonName = "";
+  let applyPrefillCallback = null;
+
+  const bridgeFrame = document.createElement("iframe");
+  bridgeFrame.src = BRIDGE_URL;
+  bridgeFrame.style.display = "none";
+  document.body.appendChild(bridgeFrame);
+
+  window.addEventListener("message", function (e) {
+    if (!e.data) return;
+    if (e.data.type === "BRIDGE_READY" && bridgeFrame.contentWindow) {
+      try {
+        bridgeFrame.contentWindow.postMessage({ type: "GET_PERSON" }, "*");
+      } catch (err) {}
+    } else if ((e.data.type === "CURRENT_PERSON" || e.data.type === "SET_PERSON") && e.data.name) {
+      bridgedPersonName = String(e.data.name).trim();
+      if (applyPrefillCallback) applyPrefillCallback(bridgedPersonName);
+    }
+  });
 
   function escapeHTML(str) {
     return String(str || "")
@@ -107,7 +128,6 @@
       return keyToName.get(raw.trim().toLowerCase()) || raw.trim();
     }
 
-    // Normalize parent and spouse links to exact canonical names
     people.forEach(p => {
       const parents = [];
       if (p.mom) parents.push(resolveName(p.mom));
@@ -179,7 +199,6 @@
         return;
       }
 
-      // 1. Direct blood relationship
       const blood = findBloodConnection(a, b);
       if (blood) {
         const rel = describeBloodRelationship(blood.up, blood.down);
@@ -201,7 +220,6 @@
         return;
       }
 
-      // 2. Direct spouse check
       const personA = people.get(a);
       const personB = people.get(b);
       if ((personA && personA.spouses.includes(b)) || (personB && personB.spouses.includes(a))) {
@@ -212,7 +230,6 @@
         return;
       }
 
-      // 3. Connected by marriage
       if (personB) {
         for (const sp of personB.spouses) {
           const viaBSpouse = findBloodConnection(a, sp);
@@ -257,6 +274,27 @@
     selA.innerHTML = optionsHTML;
     selB.innerHTML = optionsHTML;
     if (sortedNames.length > 1) selB.selectedIndex = 1;
+
+    function applyPrefill(rawName) {
+      const match = resolveName(rawName);
+      if (match && people.has(match)) {
+        selA.value = match;
+        if (selB.value === match && sortedNames.length > 1) {
+          selB.selectedIndex = selA.selectedIndex === 0 ? 1 : 0;
+        }
+        calculate();
+      }
+    }
+
+    applyPrefillCallback = applyPrefill;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlPerson = params.get("person");
+    if (urlPerson) {
+      applyPrefill(urlPerson);
+    } else if (bridgedPersonName) {
+      applyPrefill(bridgedPersonName);
+    }
 
     selA.addEventListener("change", calculate);
     selB.addEventListener("change", calculate);
