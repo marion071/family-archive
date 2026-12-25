@@ -366,9 +366,13 @@
       if (params.get("person")) return params.get("person").trim();
     } catch (e) {}
     try {
-      if (window.parent && window.parent.location && window.parent.location.search) {
-        const pParams = new URLSearchParams(window.parent.location.search);
-        if (pParams.get("person")) return pParams.get("person").trim();
+      const stored = localStorage.getItem("bookOfWho_selectedChartPerson");
+      if (stored) {
+        localStorage.removeItem("bookOfWho_selectedChartPerson");
+        const parsed = JSON.parse(stored);
+        if (parsed && parsed.name && (Date.now() - parsed.ts < 10 * 60 * 1000)) {
+          return String(parsed.name).trim();
+        }
       }
     } catch (e) {}
     if (typeof DEFAULT_PERSON !== "undefined" && DEFAULT_PERSON) {
@@ -423,7 +427,6 @@
       peopleList.push(person);
     });
 
-    // Link children to parents
     peopleList.forEach(p => {
       if (p.momKey && peopleMap[p.momKey]) {
         peopleMap[p.momKey].children.push(p);
@@ -475,7 +478,6 @@
       `;
     }
 
-    // --- TAB 1: ANCESTORS PEDIGREE ---
     function renderAncestors(me) {
       const genLabels = ["Selected Person", "Parents", "Grandparents", "Great-Grandparents", "2x Great-Grandparents", "3x Great-Grandparents"];
       let columns = [[me]];
@@ -529,7 +531,6 @@
       `;
     }
 
-    // --- TAB 2: DESCENDANTS TREE ---
     function renderDescendantNode(p, visited, depth) {
       if (!p || visited.has(p.key)) return "";
       const nextVisited = new Set(visited);
@@ -582,9 +583,7 @@
       `;
     }
 
-    // --- TAB 3: KINSHIP & RELATIONSHIP MAP ---
     function getAncestorsWithDist(startPerson) {
-      // Map<personKey, minStepsUp>
       const anc = new Map();
       const queue = [{ key: startPerson.key, dist: 0 }];
       while (queue.length > 0) {
@@ -613,7 +612,6 @@
     }
 
     function classifyBloodRelation(up, down) {
-      // up = steps from me to common ancestor; down = steps from common ancestor to target
       if (up === 0 && down === 0) return null;
       if (down === 0) {
         if (up === 1) return { order: 1, label: "Parents" };
@@ -655,7 +653,6 @@
         groups[label].members.push({ person, note });
       }
 
-      // Spouses
       if (me.spouseRaw) {
         me.spouseRaw.split(",").forEach(s => {
           const parsed = cleanNoteName(s);
@@ -769,7 +766,6 @@
         <div>${bodyHTML}</div>
       `;
 
-      // Bind events
       const searchInput = root.querySelector("#fcSearch");
       const selectEl = root.querySelector("#fcSelect");
 
