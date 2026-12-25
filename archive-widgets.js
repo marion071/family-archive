@@ -54,6 +54,55 @@
     a.item-chip:hover { background-color: #dbeafe; }
     .date-tag { font-weight: 500; margin-left: 4px; font-size: 13px; }
     .status-note { font-size: 14px; color: #000000; margin: 0; }
+    .event-nav-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 2px solid #e5e7eb;
+    }
+    .event-nav-btn {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background-color: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-radius: 6px;
+      padding: 8px 12px;
+      text-decoration: none;
+      color: #1d4ed8;
+      line-height: 1.3;
+    }
+    .event-nav-btn:hover { background-color: #dbeafe; }
+    .event-nav-btn.prev { text-align: left; }
+    .event-nav-btn.next { text-align: right; }
+    .event-nav-dir {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #1e3a8a;
+      margin-bottom: 3px;
+    }
+    .event-nav-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .event-nav-date {
+      font-size: 12px;
+      font-weight: 500;
+      color: #334155;
+      margin-top: 2px;
+    }
+    .event-nav-spacer { flex: 1; }
+    @media (max-width: 520px) {
+      .event-nav-bar { flex-direction: column; }
+      .event-nav-btn.next { text-align: left; }
+    }
   `;
 
   const styleEl = document.createElement("style");
@@ -486,15 +535,40 @@
 
     if (isEvent) {
       const iT = idx(["page_title", "page title", "title"]);
+      const iU = idx(["event_url", "event url", "when_url", "url"]);
+      const iDate = idx(["date"]);
+      const iDec = idx(["decade"]);
+      const iSort = idx(["sort_order", "sort order"]);
       const iP = idx(["people", "referenced people", "referenced_people"]);
       const iPl = idx(["places", "where", "referenced places", "referenced_places"]);
       const iS = idx(["stories", "referenced stories", "referenced_stories"]);
-      const row = (res.table.rows || []).find(r => getCell(r, iT).toLowerCase() === target);
 
-      if (!row) {
+      const allEventRows = (res.table.rows || [])
+        .map((r, sheetIdx) => ({ r, sheetIdx, title: getCell(r, iT) }))
+        .filter(item => item.title && item.title.toLowerCase() !== "page_title");
+
+      const sortedEvents = [...allEventRows].sort((a, b) => {
+        const rawA = iSort >= 0 ? getCell(a.r, iSort) : "";
+        const rawB = iSort >= 0 ? getCell(b.r, iSort) : "";
+        const numA = rawA !== "" && !isNaN(parseFloat(rawA)) ? parseFloat(rawA) : null;
+        const numB = rawB !== "" && !isNaN(parseFloat(rawB)) ? parseFloat(rawB) : null;
+        if (numA !== null && numB !== null) {
+          return numA !== numB ? numA - numB : a.sheetIdx - b.sheetIdx;
+        }
+        if (numA !== null) return -1;
+        if (numB !== null) return 1;
+        return a.sheetIdx - b.sheetIdx;
+      });
+
+      const currentIdx = sortedEvents.findIndex(item => item.title.toLowerCase() === target);
+      if (currentIdx === -1) {
         root.innerHTML = banner + `<p class="status-note">No matching event row found yet.</p>`;
         return;
       }
+
+      const row = sortedEvents[currentIdx].r;
+      const prevItem = currentIdx > 0 ? sortedEvents[currentIdx - 1] : null;
+      const nextItem = currentIdx < sortedEvents.length - 1 ? sortedEvents[currentIdx + 1] : null;
 
       const people = Array.from(new Set(splitList(getCell(row, iP)))).sort(byAlpha)
         .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
@@ -504,10 +578,43 @@
       const stories = Array.from(new Set(directStories.length ? directStories : reverseMatchedStories)).sort(byAlpha)
         .map(s => ({ title: s, url: storyUrlMap[s.toLowerCase()] || "" }));
 
+      let navHTML = "";
+      if (prevItem || nextItem) {
+        const prevUrl = prevItem ? getCell(prevItem.r, iU) : "";
+        const nextUrl = nextItem ? getCell(nextItem.r, iU) : "";
+        const prevDate = prevItem ? (getCell(prevItem.r, iDate) || getCell(prevItem.r, iDec)) : "";
+        const nextDate = nextItem ? (getCell(nextItem.r, iDate) || getCell(nextItem.r, iDec)) : "";
+
+        if ((prevItem && prevUrl) || (nextItem && nextUrl)) {
+          navHTML += `<div class="event-nav-bar">`;
+          if (prevItem && prevUrl) {
+            navHTML += `<a class="event-nav-btn prev" href="${esc(prevUrl)}" target="_top">` +
+              `<span class="event-nav-dir">&larr; Previous Event</span>` +
+              `<span class="event-nav-title">${esc(prevItem.title)}</span>` +
+              (prevDate ? `<span class="event-nav-date">${esc(prevDate)}</span>` : ``) +
+              `</a>`;
+          } else {
+            navHTML += `<div class="event-nav-spacer"></div>`;
+          }
+
+          if (nextItem && nextUrl) {
+            navHTML += `<a class="event-nav-btn next" href="${esc(nextUrl)}" target="_top">` +
+              `<span class="event-nav-dir">Next Event &rarr;</span>` +
+              `<span class="event-nav-title">${esc(nextItem.title)}</span>` +
+              (nextDate ? `<span class="event-nav-date">${esc(nextDate)}</span>` : ``) +
+              `</a>`;
+          } else {
+            navHTML += `<div class="event-nav-spacer"></div>`;
+          }
+          navHTML += `</div>`;
+        }
+      }
+
       root.innerHTML = banner +
         buildSection("People Featured in This Event", people, "No people listed yet.", false) +
         buildSection("Places Featured in This Event", places, "No places listed yet.", false) +
-        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false);
+        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false) +
+        navHTML;
     } else {
       const iT = idx(["story_title", "story title", "page_title", "title"]);
       const iP = idx(["people", "referenced people", "referenced_people"]);
