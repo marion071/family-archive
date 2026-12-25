@@ -1,6 +1,7 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
+  const BRIDGE_URL = "https://" + "marion071.github.io" + "/family-archive/bridge.html";
 
   const STYLES = `
     * {
@@ -314,6 +315,11 @@
   root.innerHTML = `<p class="status-note">Loading family archive data...</p>`;
   document.body.appendChild(root);
 
+  const bridgeFrame = document.createElement("iframe");
+  bridgeFrame.src = BRIDGE_URL;
+  bridgeFrame.style.display = "none";
+  document.body.appendChild(bridgeFrame);
+
   function escapeHTML(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -364,20 +370,10 @@
     };
   }
 
-  function getRequestedPerson() {
+  function getDefaultPerson() {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get("person")) return params.get("person").trim();
-    } catch (e) {}
-    try {
-      const stored = localStorage.getItem("bookOfWho_selectedChartPerson");
-      if (stored) {
-        localStorage.removeItem("bookOfWho_selectedChartPerson");
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.name && (Date.now() - parsed.ts < 10 * 60 * 1000)) {
-          return String(parsed.name).trim();
-        }
-      }
     } catch (e) {}
     if (typeof DEFAULT_PERSON !== "undefined" && DEFAULT_PERSON) {
       return String(DEFAULT_PERSON).trim();
@@ -452,9 +448,9 @@
 
     let activeTab = "ancestors";
     let pedGenerations = 4;
-    const reqName = getRequestedPerson().toLowerCase();
-    let selectedKey = (reqName && peopleMap[reqName])
-      ? reqName
+    const defName = getDefaultPerson().toLowerCase();
+    let selectedKey = (defName && peopleMap[defName])
+      ? defName
       : (peopleList[0] ? peopleList[0].key : "");
 
     function personNameHTML(p) {
@@ -866,6 +862,26 @@
     }
 
     renderShell();
+
+    // Ask bridge for any person selected from a profile page
+    window.addEventListener("message", function (e) {
+      if (e.data && e.data.type === "BRIDGE_READY") {
+        try {
+          bridgeFrame.contentWindow.postMessage({ type: "GET_PERSON" }, "*");
+        } catch (err) {}
+      } else if (e.data && e.data.type === "PERSON_RESULT" && e.data.name) {
+        const key = String(e.data.name).trim().toLowerCase();
+        if (peopleMap[key] && key !== selectedKey) {
+          selectedKey = key;
+          renderShell();
+        }
+      }
+    });
+    try {
+      if (bridgeFrame.contentWindow) {
+        bridgeFrame.contentWindow.postMessage({ type: "GET_PERSON" }, "*");
+      }
+    } catch (err) {}
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
