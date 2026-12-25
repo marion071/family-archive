@@ -1,7 +1,7 @@
 (function () {
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
-  const CHARTS_PAGE_URL = "https://sites." + "google.com" + "/view/book-of-who2/family-charts";
+  const CHARTS_PAGE_URL = "https://sites." + "google.com" + "/view/book-of-who2/who--index/family-charts";
   const BRIDGE_URL = "https://" + "marion071.github.io" + "/family-archive/bridge.html";
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
