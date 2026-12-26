@@ -17,15 +17,42 @@
       border-radius: 8px;
       color: #000000;
     }
+    .widget-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 14px 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e5e7eb;
+    }
     .widget-banner {
       font-size: 16px;
       font-weight: 700;
       color: #000000;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      margin: 0 0 14px 0;
-      padding-bottom: 8px;
-      border-bottom: 2px solid #e5e7eb;
+      margin: 0;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 4px;
+    }
+    .pill-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid #93c5fd;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #1d4ed8;
+      cursor: pointer;
+    }
+    .pill-btn.active {
+      background: #1d4ed8;
+      color: #ffffff;
+      border-color: #1d4ed8;
     }
     .current-spotlight {
       background-color: #ffffff;
@@ -116,7 +143,7 @@
   document.head.appendChild(styleEl);
 
   const root = document.createElement("div");
-  root.innerHTML = `<div class="widget-banner">Living Family Birthdays</div><p class="status-note">Loading birthdays...</p>`;
+  root.innerHTML = `<div class="widget-header"><div class="widget-banner">Family Birthdays</div></div><p class="status-note">Loading birthdays...</p>`;
   document.body.appendChild(root);
 
   const esc = s => String(s || "")
@@ -189,9 +216,10 @@
 
   function renderChips(entries, mIdx) {
     return entries.map(p => {
-      const dayLabel = `${MONTH_ABBR[mIdx]} ${String(p.day).padStart(2, "0")}:`;
-      const yearHTML = p.year ? `<span class="year-tag">(b. ${esc(p.year)})</span>` : "";
-      const inner = `<span class="day-tag">${esc(dayLabel)}</span>${esc(p.name)}${yearHTML}`;
+      const monStr = MONTH_ABBR[mIdx];
+      const dayStr = String(p.day).padStart(2, "0");
+      const fullDate = p.year ? `${p.year}-${monStr}-${dayStr}` : `${monStr}-${dayStr}`;
+      const inner = `<span class="day-tag">${esc(fullDate)}:</span>${esc(p.name)}`;
       return p.url
         ? `<a class="bday-chip" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
         : `<span class="bday-chip">${inner}</span>`;
@@ -199,9 +227,8 @@
   }
 
   window.handleFamilyBirthdays = function (response) {
-    const banner = `<div class="widget-banner">Living Family Birthdays</div>`;
     if (!response || response.status === "error" || !response.table) {
-      root.innerHTML = banner + `<p class="status-note">Could not load family birthdays right now.</p>`;
+      root.innerHTML = `<div class="widget-header"><div class="widget-banner">Family Birthdays</div></div><p class="status-note">Could not load family birthdays right now.</p>`;
       return;
     }
 
@@ -213,58 +240,96 @@
     const iStatus = idx(["status"]);
     const iBirth = idx(["birth_year", "birth year", "birth_date", "birth date", "birth", "dob"]);
 
-    const byMonth = Array.from({ length: 12 }, () => []);
+    const allPeople = [];
 
     (response.table.rows || []).forEach(r => {
       const name = getCell(r, iName);
       if (!name || name.toLowerCase() === "name") return;
 
-      const status = getCell(r, iStatus).toLowerCase();
-      if (status !== "living") return;
-
       const parsed = parseMonthDay(getCell(r, iBirth));
       if (!parsed) return;
 
-      byMonth[parsed.month - 1].push({
+      const rawStatus = getCell(r, iStatus).toLowerCase();
+      const status = rawStatus === "living" ? "living" : "deceased";
+
+      allPeople.push({
         name,
         url: getCell(r, iUrl),
+        status,
+        month: parsed.month,
         day: parsed.day,
         year: parsed.year
       });
     });
 
-    byMonth.forEach(entries => {
-      entries.sort((a, b) => a.day !== b.day
-        ? a.day - b.day
-        : a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-    });
+    let activeFilter = "living";
 
-    const currentMonthIdx = new Date().getMonth();
-    const currentEntries = byMonth[currentMonthIdx] || [];
-    const currentBody = currentEntries.length
-      ? `<div class="bday-list">${renderChips(currentEntries, currentMonthIdx)}</div>`
-      : `<p class="status-note">No family birthdays in ${esc(MONTH_NAMES[currentMonthIdx])}.</p>`;
+    function render() {
+      const byMonth = Array.from({ length: 12 }, () => []);
+      allPeople.forEach(p => {
+        if (activeFilter !== "all" && p.status !== activeFilter) return;
+        byMonth[p.month - 1].push(p);
+      });
 
-    const spotlightHTML = `
-      <div class="current-spotlight">
-        <div class="heading-row">
-          <p class="heading">${esc(MONTH_NAMES[currentMonthIdx])}</p>
-          <span class="current-badge">This Month</span>
+      byMonth.forEach(entries => {
+        entries.sort((a, b) => a.day !== b.day
+          ? a.day - b.day
+          : a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      });
+
+      const titleLabel = activeFilter === "living"
+        ? "Living Family Birthdays"
+        : activeFilter === "deceased"
+          ? "Deceased Family Birthdays"
+          : "All Family Birthdays";
+
+      const headerHTML = `
+        <div class="widget-header">
+          <div class="widget-banner">${esc(titleLabel)}</div>
+          <div class="filter-pills">
+            <button type="button" class="pill-btn ${activeFilter === "living" ? "active" : ""}" data-filter="living">Living</button>
+            <button type="button" class="pill-btn ${activeFilter === "deceased" ? "active" : ""}" data-filter="deceased">Deceased</button>
+            <button type="button" class="pill-btn ${activeFilter === "all" ? "active" : ""}" data-filter="all">All</button>
+          </div>
         </div>
-        ${currentBody}
-      </div>
-    `;
+      `;
 
-    const fullCalendarHTML = byMonth.map((entries, mIdx) => {
-      if (!entries.length) return "";
-      const isCurrent = mIdx === currentMonthIdx;
-      const headingHTML = isCurrent
-        ? `<div class="heading-row"><p class="heading">${esc(MONTH_NAMES[mIdx])}</p><span class="current-badge">This Month</span></div>`
-        : `<p class="heading">${esc(MONTH_NAMES[mIdx])}</p>`;
-      return `<div class="month-block">${headingHTML}<div class="bday-list">${renderChips(entries, mIdx)}</div></div>`;
-    }).filter(Boolean).join("");
+      const currentMonthIdx = new Date().getMonth();
+      const currentEntries = byMonth[currentMonthIdx] || [];
+      const currentBody = currentEntries.length
+        ? `<div class="bday-list">${renderChips(currentEntries, currentMonthIdx)}</div>`
+        : `<p class="status-note">No matching birthdays in ${esc(MONTH_NAMES[currentMonthIdx])}.</p>`;
 
-    root.innerHTML = banner + spotlightHTML + (fullCalendarHTML || `<p class="status-note">No living birthdays with month and day found yet.</p>`);
+      const spotlightHTML = `
+        <div class="current-spotlight">
+          <div class="heading-row">
+            <p class="heading">${esc(MONTH_NAMES[currentMonthIdx])}</p>
+            <span class="current-badge">This Month</span>
+          </div>
+          ${currentBody}
+        </div>
+      `;
+
+      const fullCalendarHTML = byMonth.map((entries, mIdx) => {
+        if (!entries.length) return "";
+        const isCurrent = mIdx === currentMonthIdx;
+        const headingHTML = isCurrent
+          ? `<div class="heading-row"><p class="heading">${esc(MONTH_NAMES[mIdx])}</p><span class="current-badge">This Month</span></div>`
+          : `<p class="heading">${esc(MONTH_NAMES[mIdx])}</p>`;
+        return `<div class="month-block">${headingHTML}<div class="bday-list">${renderChips(entries, mIdx)}</div></div>`;
+      }).filter(Boolean).join("");
+
+      root.innerHTML = headerHTML + spotlightHTML + (fullCalendarHTML || `<p class="status-note">No birthdays found for this filter yet.</p>`);
+
+      root.querySelectorAll(".pill-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeFilter = btn.getAttribute("data-filter");
+          render();
+        });
+      });
+    }
+
+    render();
   };
 
   const base = "https://docs." + "google.com" + "/spreadsheets/d/";
@@ -272,7 +337,7 @@
   const script = document.createElement("script");
   script.src = base + SHEET_ID + tail;
   script.onerror = () => {
-    root.innerHTML = `<div class="widget-banner">Living Family Birthdays</div><p class="status-note">Could not load family birthdays right now.</p>`;
+    root.innerHTML = `<div class="widget-header"><div class="widget-banner">Family Birthdays</div></div><p class="status-note">Could not load family birthdays right now.</p>`;
   };
   document.head.appendChild(script);
 })();
