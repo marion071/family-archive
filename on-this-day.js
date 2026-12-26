@@ -2,16 +2,97 @@
   const SHEET_ID = "1_IHXOvPBATeyn3RsoAbLDqd0mWnsqSx4dzeewhQC3Cw";
   const WHO_TAB = "Who";
   const WHEN_TAB = "WHEN";
+  const MARRIAGES_TAB = "Marriages";
+
   const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   const FULL_MONTHS = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
   ];
 
-  let whoRows = null;
-  let whenRows = null;
-  let whoCols = null;
-  let whenCols = null;
+  const STYLES = `
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body {
+      margin: 0;
+      padding: 4px 2px;
+      background: transparent;
+      color: #000000;
+    }
+    .otd-box {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 18px;
+      border: 1px solid #d6cfc2;
+      border-radius: 10px;
+      background: #faf8f5;
+    }
+    .otd-title {
+      margin: 0 0 4px 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: #000000;
+    }
+    .otd-sub {
+      margin: 0 0 14px 0;
+      font-size: 14px;
+      color: #444444;
+    }
+    ul.otd-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    ul.otd-list li {
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid #e0d8cb;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    ul.otd-list li a {
+      color: #000000;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .otd-date-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      margin-right: 6px;
+      border-radius: 4px;
+      background: #efeae1;
+      color: #333333;
+    }
+    .otd-icon {
+      margin-right: 4px;
+    }
+    .otd-empty {
+      margin: 0;
+      font-size: 14px;
+      color: #444444;
+    }
+  `;
+
+  const styleEl = document.createElement("style");
+  styleEl.textContent = STYLES;
+  document.head.appendChild(styleEl);
+
+  const root = document.createElement("div");
+  root.className = "otd-box";
+  root.innerHTML = `
+    <p class="otd-title" id="otd-heading">On This Day in Family History</p>
+    <p class="otd-sub" id="otd-sub">Checking family milestones...</p>
+    <div id="otd-output"></div>
+  `;
+  document.body.appendChild(root);
+
+  let whoRes = null;
+  let whenRes = null;
+  let marriagesRes = null;
 
   function escapeHTML(str) {
     return String(str || "")
@@ -40,7 +121,6 @@
     return str;
   }
 
-  // Extract { month (1-12), day (1-31), year (number or null) } from various date formats
   function parseMonthDayYear(raw) {
     const s = String(raw || "").trim();
     if (!s) return null;
@@ -51,7 +131,7 @@
       return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
     }
 
-    // YYYY-MON-DD (e.g., 1897-FEB-12)
+    // YYYY-MON-DD (e.g., 1924-JUN-14)
     m = s.match(/^(\d{4})-([A-Za-z]{3})-(\d{1,2})$/);
     if (m) {
       const monIdx = MONTHS.indexOf(m[2].toUpperCase());
@@ -64,13 +144,13 @@
       return { year: Number(m[3]), month: Number(m[1]), day: Number(m[2]) };
     }
 
-    // MM/DD or MM-DD (living person without year)
+    // MM/DD or MM-DD
     m = s.match(/^(\d{1,2})[-/](\d{1,2})$/);
     if (m) {
       return { year: null, month: Number(m[1]), day: Number(m[2]) };
     }
 
-    // Text dates like "February 12, 1897", "Feb 12 1897", or "February 12"
+    // Text dates like "June 14, 1924" or "June 14"
     const monthNames = [
       ["january", 1], ["jan", 1], ["february", 2], ["feb", 2],
       ["march", 3], ["mar", 3], ["april", 4], ["apr", 4],
@@ -106,20 +186,16 @@
   }
 
   function formatItemHTML(item, showDateBadge) {
-    const link = item.url
-      ? `<a href="${escapeHTML(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(item.title)}</a>`
-      : `<strong>${escapeHTML(item.title)}</strong>`;
-
     const badge = showDateBadge
-      ? `<span class="otd-date-tag">${escapeHTML(FULL_MONTHS[item.month - 1].slice(0, 3))} ${item.day}</span> `
+      ? `<span class="otd-date-tag">${escapeHTML(MONTHS[item.month - 1])} ${String(item.day).padStart(2, "0")}</span> `
       : "";
 
     const yearNote = item.year ? ` (${item.year}${item.suffix ? " — " + item.suffix : ""})` : "";
-    return `<li>${badge}<span class="otd-icon">${item.icon}</span> ${link}${escapeHTML(yearNote)}</li>`;
+    return `<li>${badge}<span class="otd-icon">${item.icon}</span> ${item.labelHTML}${escapeHTML(yearNote)}</li>`;
   }
 
   function renderAll() {
-    if (!whoRows || !whenRows) return;
+    if (!whoRes || !whenRes || !marriagesRes) return;
     const out = document.getElementById("otd-output");
     const headingEl = document.getElementById("otd-heading");
     const subEl = document.getElementById("otd-sub");
@@ -132,8 +208,11 @@
     const todayLabel = `${FULL_MONTHS[tMonth - 1]} ${tDay}`;
 
     const milestones = [];
+    const peopleMap = {};
 
-    // 1. Parse WHO tab (birthdays & passing anniversaries)
+    // 1. Parse WHO tab
+    const whoCols = (whoRes.table && whoRes.table.cols ? whoRes.table.cols : []).map(c => (c.label || "").trim());
+    const whoRows = (whoRes.table && whoRes.table.rows) ? whoRes.table.rows : [];
     const wIdx = names => whoCols.findIndex(h => names.includes(h.toLowerCase()));
     const iName = wIdx(["name"]);
     const iWhoUrl = wIdx(["who_url", "url"]);
@@ -147,6 +226,12 @@
       const url = getCell(r, iWhoUrl);
       const status = getCell(r, iStatus).toLowerCase();
 
+      peopleMap[name.toLowerCase()] = { name, url, status };
+
+      const personLink = url
+        ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(name)}</a>`
+        : `<strong>${escapeHTML(name)}</strong>`;
+
       const bParsed = parseMonthDayYear(getCell(r, iBirth));
       if (bParsed && bParsed.month && bParsed.day) {
         const yrs = bParsed.year ? (tYear - bParsed.year) : null;
@@ -154,10 +239,8 @@
           ? (status === "living" ? `turning ${yrs}` : `born ${yrs} yrs ago`)
           : "Birthday";
         milestones.push({
-          type: "birth",
           icon: "🎂",
-          title: `${name}'s Birthday`,
-          url,
+          labelHTML: `${personLink}'s Birthday`,
           month: bParsed.month,
           day: bParsed.day,
           year: bParsed.year,
@@ -170,10 +253,8 @@
         const yrs = dParsed.year ? (tYear - dParsed.year) : null;
         const suffix = (yrs && yrs > 0) ? `${yrs} yrs ago` : "In Memoriam";
         milestones.push({
-          type: "death",
           icon: "🕯️",
-          title: `Remembering ${name}`,
-          url,
+          labelHTML: `Remembering ${personLink}`,
           month: dParsed.month,
           day: dParsed.day,
           year: dParsed.year,
@@ -182,7 +263,10 @@
       }
     });
 
-    // 2. Parse WHEN tab (historical family events)
+    // 2. Parse WHEN tab
+    const eventUrlMap = {};
+    const whenCols = (whenRes.table && whenRes.table.cols ? whenRes.table.cols : []).map(c => (c.label || "").trim());
+    const whenRows = (whenRes.table && whenRes.table.rows) ? whenRes.table.rows : [];
     const eIdx = names => whenCols.findIndex(h => names.includes(h.toLowerCase()));
     const iDate = eIdx(["date"]);
     const iTitle = eIdx(["page_title", "event", "title"]);
@@ -191,15 +275,19 @@
     whenRows.forEach(r => {
       const title = getCell(r, iTitle);
       if (!title || title.toLowerCase() === "page_title") return;
+      const evUrl = getCell(r, iEventUrl);
+      if (evUrl) eventUrlMap[title.toLowerCase()] = evUrl;
+
       const eParsed = parseMonthDayYear(getCell(r, iDate));
       if (eParsed && eParsed.month && eParsed.day) {
         const yrs = eParsed.year ? (tYear - eParsed.year) : null;
         const suffix = (yrs && yrs > 0) ? `${yrs} yrs ago` : "";
+        const evLink = evUrl
+          ? `<a href="${escapeHTML(evUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(title)}</a>`
+          : `<strong>${escapeHTML(title)}</strong>`;
         milestones.push({
-          type: "event",
           icon: "📅",
-          title,
-          url: getCell(r, iEventUrl),
+          labelHTML: evLink,
           month: eParsed.month,
           day: eParsed.day,
           year: eParsed.year,
@@ -208,6 +296,56 @@
       }
     });
 
+    // 3. Parse MARRIAGES tab (Person_1, Person_2, Marriage_date, Event_title)
+    if (marriagesRes.status !== "error" && marriagesRes.table) {
+      const mCols = (marriagesRes.table.cols || []).map(c => (c.label || "").trim());
+      const mRows = marriagesRes.table.rows || [];
+      const mIdx = names => mCols.findIndex(h => names.includes(h.toLowerCase()));
+      const iP1 = mIdx(["person_1", "person 1"]);
+      const iP2 = mIdx(["person_2", "person 2"]);
+      const iMDate = mIdx(["marriage_date", "marriage date", "date"]);
+      const iMEvent = mIdx(["event_title", "event title"]);
+
+      mRows.forEach(r => {
+        const p1Raw = getCell(r, iP1);
+        const p2Raw = getCell(r, iP2);
+        if (!p1Raw && !p2Raw) return;
+        if (p1Raw.toLowerCase() === "person_1") return;
+
+        const mParsed = parseMonthDayYear(getCell(r, iMDate));
+        if (!mParsed || !mParsed.month || !mParsed.day) return;
+
+        const p1 = peopleMap[p1Raw.toLowerCase()] || { name: p1Raw, url: "" };
+        const p2 = peopleMap[p2Raw.toLowerCase()] || { name: p2Raw, url: "" };
+        const p1Link = p1.url
+          ? `<a href="${escapeHTML(p1.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(p1.name)}</a>`
+          : `<strong>${escapeHTML(p1.name)}</strong>`;
+        const p2Link = p2.url
+          ? `<a href="${escapeHTML(p2.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(p2.name)}</a>`
+          : `<strong>${escapeHTML(p2.name)}</strong>`;
+
+        const evTitle = getCell(r, iMEvent);
+        const evUrl = evTitle ? (eventUrlMap[evTitle.toLowerCase()] || "") : "";
+        const evExtra = evTitle
+          ? (evUrl
+            ? ` — <a href="${escapeHTML(evUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(evTitle)}</a>`
+            : ` — ${escapeHTML(evTitle)}`)
+          : "";
+
+        const yrs = mParsed.year ? (tYear - mParsed.year) : null;
+        const suffix = (yrs && yrs > 0) ? `${yrs}${yrs === 1 ? "st" : yrs === 2 ? "nd" : yrs === 3 ? "rd" : "th"} anniversary` : "Wedding Anniversary";
+
+        milestones.push({
+          icon: "💍",
+          labelHTML: `${p1Link} &amp; ${p2Link} Married${evExtra}`,
+          month: mParsed.month,
+          day: mParsed.day,
+          year: mParsed.year,
+          suffix
+        });
+      });
+    }
+
     // Filter for exact match on today's Month + Day
     const todayHits = milestones
       .filter(m => m.month === tMonth && m.day === tDay)
@@ -215,12 +353,12 @@
 
     if (todayHits.length > 0) {
       if (headingEl) headingEl.textContent = `On This Day — ${todayLabel}`;
-      if (subEl) subEl.textContent = "Family birthdays, milestones, and memories from this date:";
+      if (subEl) subEl.textContent = "Family birthdays, anniversaries, and milestones from this date:";
       out.innerHTML = `<ul class="otd-list">${todayHits.map(m => formatItemHTML(m, false)).join("")}</ul>`;
       return;
     }
 
-    // Fallback: Next 5 upcoming milestones if nothing falls on today
+    // Fallback: Next 5 upcoming milestones
     const upcoming = milestones
       .map(m => ({ ...m, diff: daysUntil(m.month, m.day, today) }))
       .sort((a, b) => a.diff - b.diff || (a.year || 9999) - (b.year || 9999))
@@ -233,28 +371,22 @@
       : `<p class="otd-empty">No dated milestones found yet.</p>`;
   }
 
-  window.handleOtdWho = function (res) {
-    whoCols = (res && res.table && res.table.cols) ? res.table.cols.map(c => (c.label || "").trim()) : [];
-    whoRows = (res && res.table && res.table.rows) ? res.table.rows : [];
-    renderAll();
-  };
-
-  window.handleOtdWhen = function (res) {
-    whenCols = (res && res.table && res.table.cols) ? res.table.cols.map(c => (c.label || "").trim()) : [];
-    whenRows = (res && res.table && res.table.rows) ? res.table.rows : [];
-    renderAll();
-  };
+  window.handleOtdWho = function (res) { whoRes = res; renderAll(); };
+  window.handleOtdWhen = function (res) { whenRes = res; renderAll(); };
+  window.handleOtdMarriages = function (res) { marriagesRes = res; renderAll(); };
 
   function init() {
     const base = "https://docs." + "google.com" + "/spreadsheets/d/" + SHEET_ID;
 
-    const sWho = document.createElement("script");
-    sWho.src = `${base}/gviz/tq?sheet=${encodeURIComponent(WHO_TAB)}&tqx=out:json;responseHandler:handleOtdWho&headers=1`;
-    document.body.appendChild(sWho);
-
-    const sWhen = document.createElement("script");
-    sWhen.src = `${base}/gviz/tq?sheet=${encodeURIComponent(WHEN_TAB)}&tqx=out:json;responseHandler:handleOtdWhen&headers=1`;
-    document.body.appendChild(sWhen);
+    [
+      [WHO_TAB, "handleOtdWho"],
+      [WHEN_TAB, "handleOtdWhen"],
+      [MARRIAGES_TAB, "handleOtdMarriages"]
+    ].forEach(([tab, handler]) => {
+      const s = document.createElement("script");
+      s.src = `${base}/gviz/tq?sheet=${encodeURIComponent(tab)}&tqx=out:json;responseHandler:${handler}&headers=1`;
+      document.body.appendChild(s);
+    });
   }
 
   if (document.readyState === "loading") {
