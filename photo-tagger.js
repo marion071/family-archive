@@ -160,7 +160,7 @@
     if (!url) return "";
     const m = url.match(/[-\w]{25,}/);
     if (url.includes("google.com") && m) {
-      return "https://" + "google.com" + "/thumbnail?id=" + m[0] + "&sz=w1600";
+      return "https://" + "drive." + "google.com" + "/thumbnail?id=" + m[0] + "&sz=w1600";
     }
     return url;
   }
