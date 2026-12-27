@@ -461,9 +461,9 @@
   let reverseMatchedStories = [];
   let loaded = 0;
 
-  function parseYear(raw) {
-    const m = String(raw || "").match(/\b(17|18|19|20)\d{2}\b/);
-    return m ? parseInt(m[0], 10) : null;
+ function parseYear(raw) {
+    const m = String(raw || "").match(/(?:^|\D)((?:17|18|19|20)\d{2})(?:\D|$)/);
+    return m ? parseInt(m[1], 10) : null;
   }
 
   function formatApproxAge(personName, eventDateRaw, eventDecadeRaw) {
