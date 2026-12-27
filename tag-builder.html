@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Family Archive — Group Photo Tagger</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { max-width: 960px; margin: 20px auto; padding: 0 16px; background: #f8fafc; color: #0f172a; }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    p.sub { color: #475569; font-size: 14px; margin-top: 0; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input[type="text"] { flex: 1; min-width: 260px; padding: 9px 12px; font-size: 14px; border: 1px solid #94a3b8; border-radius: 6px; }
+    button { padding: 9px 14px; font-size: 14px; font-weight: 700; border-radius: 6px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #fff; cursor: pointer; }
+    button:hover { background: #1e40af; }
+    button.sec { background: #fff; color: #1e293b; border-color: #94a3b8; }
+    button.sec:hover { background: #f1f5f9; }
+    .stage { position: relative; display: inline-block; max-width: 100%; margin-top: 12px; cursor: crosshair; border: 2px solid #94a3b8; border-radius: 6px; overflow: hidden; line-height: 0; }
+    .stage img { max-width: 100%; height: auto; display: block; }
+    .dot { position: absolute; transform: translate(-50%, -50%); background: #dc2626; color: #fff; border: 2px solid #fff; border-radius: 14px; padding: 2px 8px; font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    textarea { width: 100%; height: 170px; font-family: Consolas, monospace; font-size: 13px; padding: 10px; border: 1px solid #94a3b8; border-radius: 6px; margin-top: 8px; }
+    .tag-list { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; padding: 4px 10px; border-radius: 16px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+    .pill span { cursor: pointer; color: #dc2626; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Group Photo Face-Tagger Builder</h1>
+  <p class="sub">1. Paste a Google Drive share link (or direct image URL) and click <strong>Load Photo</strong>. &nbsp;2. Click directly on each face to name them. &nbsp;3. Copy the generated Google Sites embed code.</p>
+
+  <div class="card">
+    <div class="row">
+      <input type="text" id="urlInput" placeholder="Paste Google Drive photo share link here...">
+      <button type="button" id="loadBtn">Load Photo</button>
+      <button type="button" class="sec" id="clearBtn">Clear All Tags</button>
+    </div>
+    <div id="stageWrap" style="display:none;">
+      <div class="stage" id="stage"><img id="previewImg" src="" alt="Preview"></div>
+      <div class="tag-list" id="tagList"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content: space-between; align-items: center;">
+      <strong>Google Sites Embed Code (Paste into Insert &rarr; Embed &rarr; Embed code):</strong>
+      <button type="button" id="copyBtn">Copy Embed Code</button>
+    </div>
+    <textarea id="outputBox" readonly></textarea>
+  </div>
+
+  <script>
+    // UPDATE THIS LINE TO YOUR GITHUB PAGES URL:
+    const SCRIPT_SRC = "https://github.io";
+
+    const urlInput = document.getElementById("urlInput");
+    const loadBtn = document.getElementById("loadBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const stageWrap = document.getElementById("stageWrap");
+    const stage = document.getElementById("stage");
+    const previewImg = document.getElementById("previewImg");
+    const tagListEl = document.getElementById("tagList");
+    const outputBox = document.getElementById("outputBox");
+    const copyBtn = document.getElementById("copyBtn");
+
+    let rawUrl = "";
+    let tags = [];
+
+    function normalizeDrive(url) {
+      const m1 = url.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+      if (m1) return "https://googleusercontent.com" + m1[1];
+      const m2 = url.match(/drive\.google\.com\/open\?id=([^&]+)/);
+      if (m2) return "https://googleusercontent.com" + m2[1];
+      return url;
+    }
+
+    function updateOutput() {
+      const tagLines = tags.map(t => `    { name: ${JSON.stringify(t.name)}, x: ${t.x}, y: ${t.y} }`).join(",\n");
+      outputBox.value =
+`<script>
+  const IMAGE_URL = ${JSON.stringify(rawUrl)};
+  const TAGS = [
+${tagLines}
+  ];
+<\/script>
+<script src="${SCRIPT_SRC}"><\/script>`;
+    }
+
+    function render() {
+      stage.querySelectorAll(".dot").forEach(d => d.remove());
+      tagListEl.innerHTML = "";
+
+      tags.forEach((t, idx) => {
+        const dot = document.createElement("div");
+        dot.className = "dot";
+        dot.style.left = t.x + "%";
+        dot.style.top = t.y + "%";
+        dot.textContent = t.name;
+        stage.appendChild(dot);
+
+        const pill = document.createElement("div");
+        pill.className = "pill";
+        pill.innerHTML = `${t.name} (${t.x}%, ${t.y}%) <span title="Remove">&times;</span>`;
+        pill.querySelector("span").onclick = () => {
+          tags.splice(idx, 1);
+          render();
+        };
+        tagListEl.appendChild(pill);
+      });
+
+      updateOutput();
+    }
+
+    loadBtn.onclick = () => {
+      rawUrl = urlInput.value.trim();
+      if (!rawUrl) return;
+      previewImg.src = normalizeDrive(rawUrl);
+      stageWrap.style.display = "block";
+      render();
+    };
+
+    clearBtn.onclick = () => {
+      tags = [];
+      render();
+    };
+
+    stage.onclick = e => {
+      const rect = previewImg.getBoundingClientRect();
+      const x = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
+      const y = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
+      const name = prompt("Enter person's name (must match Who tab if you want auto-linking):");
+      if (name && name.trim()) {
+        tags.push({ name: name.trim(), x, y });
+        render();
+      }
+    };
+
+    copyBtn.onclick = () => {
+      outputBox.select();
+      document.execCommand("copy");
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => copyBtn.textContent = "Copy Embed Code", 1500);
+    };
+  </script>
+</body>
+</html>
