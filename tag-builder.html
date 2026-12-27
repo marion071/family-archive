@@ -66,10 +66,10 @@
     let rawUrl = "";
     let tags = [];
 
-      function normalizeDrive(url) {
+ function normalizeDrive(url) {
       const m = String(url || "").match(/[-\w]{25,}/);
       if (url.includes("google.com") && m) {
-        return "https://google.com" + m[0] + "&sz=w1600";
+        return "https://" + "google.com" + "/thumbnail?id=" + m[0] + "&sz=w1600";
       }
       return url;
     }
