@@ -155,16 +155,13 @@
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-  function normalizeImageUrl(raw) {
+ function normalizeImageUrl(raw) {
     const url = String(raw || "").trim();
     if (!url) return "";
-    // Convert standard Google Drive share links to fast direct image URLs
-    const fileMatch = url.match(/drive\.google\.com\/file\/d\/([^/]+)/);
-    if (fileMatch) return "https://googleusercontent.com" + fileMatch[1];
-    const openMatch = url.match(/drive\.google\.com\/open\?id=([^&]+)/);
-    if (openMatch) return "https://googleusercontent.com" + openMatch[1];
-    const ucMatch = url.match(/drive\.google\.com\/uc\?.*id=([^&]+)/);
-    if (ucMatch) return "https://googleusercontent.com" + ucMatch[1];
+    const m = url.match(/[-\w]{25,}/);
+    if (url.includes("google.com") && m) {
+      return "https://" + "google.com" + "/thumbnail?id=" + m[0] + "&sz=w1600";
+    }
     return url;
   }
 
