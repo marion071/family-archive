@@ -260,7 +260,7 @@
       recipeTabsDone++;
       if (recipeTabsDone < 2) return;
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
-      root.innerHTML = banner + recipeHtml + buildSection("Related Photos", photoList, "", false, "list");
+      root.innerHTML = banner + recipeHtml + buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list");
     }
 
     window.archiveRecipeWho = res => {
@@ -413,7 +413,7 @@
         buildSection("Featured in the Book of Stories", storyList, "", true, "stack"),
         buildSection("Related Places", placeList, "", false, "wrap"),
         buildSection("Associated Recipes", recipeList, "", false, "stack"),
-        buildSection("Related Photos", photoList, "", false, "list")
+        buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list")
       ].filter(Boolean).join("");
       root.innerHTML = banner + (html || `<p class="status-note">No events, stories, places, recipes, or photos linked yet.</p>`);
     };
@@ -460,7 +460,7 @@
         buildSection("Connected People", matchedPeople, "", false, "wrap"),
         buildSection("Events at This Place", matchedEvents, "", true, "stack"),
         buildSection("Stories Mentioning This Place", matchedStories, "", true, "stack"),
-        buildSection("Related Photos", photoList, "", false, "list")
+        buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list")
       ].filter(Boolean).join("");
       root.innerHTML = banner + (html || `<p class="status-note">No people, events, stories, or photos linked to this place yet.</p>`);
     }
@@ -749,7 +749,7 @@
         buildSection("People Featured in This Event", people, "No people listed yet.", false, "wrap") +
         buildSection("Places Featured in This Event", places, "No places listed yet.", false, "wrap") +
         buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false, "stack") +
-        buildSection("Related Photos", photoList, "", false, "list") +
+        buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list") +
         navHTML;
     } else {
       const iT = idx(["story_title", "story title", "page_title", "title"]);
@@ -776,7 +776,7 @@
         buildSection("People Featured in This Story", people, "", false, "wrap"),
         buildSection("Events Featured in This Story", events, "", true, "stack"),
         buildSection("Places Featured in This Story", places, "", false, "wrap"),
-        buildSection("Related Photos", photoList, "", false, "list")
+        buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list")
       ].filter(Boolean).join("");
 
       root.innerHTML = banner + (html || `<p class="status-note">No people, events, places, or photos linked yet.</p>`);
