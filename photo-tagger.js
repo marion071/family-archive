@@ -160,9 +160,9 @@
       const url = String(raw || "").trim();
       if (!url) return "";
       const m = url.match(/[-\w]{25,}/);
-      if (url.includes("google.com") && m) {
-        return "https://googleusercontent.com" + m[0] + "=w1600";
-      }
+     if (url.includes("google.com") && m) {
+  return "https://" + "lh3." + "googleusercontent.com" + "/d/" + m[0] + "=w1600";
+}
       return url;
     }
 
@@ -266,7 +266,7 @@
 
     renderPins();
 
-    // Pull Who tab links so tagged names automatically link to Book of Who
+ // Pull Who tab links so tagged names automatically link to Book of Who
     window.photoTaggerWhoCb = res => {
       if (res && res.status !== "error" && res.table) {
         const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
@@ -282,7 +282,7 @@
     };
 
     const s = document.createElement("script");
-    s.src = "https://google.com" + SHEET_ID +
+    s.src = "https://" + "docs." + "google.com" + "/spreadsheets/d/" + SHEET_ID +
       "/gviz/tq?sheet=Who&tqx=out:json;responseHandler:photoTaggerWhoCb&headers=1";
     document.head.appendChild(s);
   }
