@@ -155,12 +155,12 @@
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
- function normalizeImageUrl(raw) {
+function normalizeImageUrl(raw) {
     const url = String(raw || "").trim();
     if (!url) return "";
     const m = url.match(/[-\w]{25,}/);
     if (url.includes("google.com") && m) {
-      return "https://" + "drive." + "google.com" + "/thumbnail?id=" + m[0] + "&sz=w1600";
+      return "https://" + "lh3." + "googleusercontent.com" + "/d/" + m[0] + "=w1600";
     }
     return url;
   }
