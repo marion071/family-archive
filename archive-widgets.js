@@ -457,9 +457,25 @@
   /* =========================================================
      MODE D & E: BOOK OF WHEN (EVENT_TITLE) & STORIES (STORY_TITLE)
      ========================================================= */
-  let personUrlMap = {}, placeUrlMap = {}, storyUrlMap = {}, eventMap = {};
+  let personUrlMap = {}, personInfoMap = {}, placeUrlMap = {}, storyUrlMap = {}, eventMap = {};
   let reverseMatchedStories = [];
   let loaded = 0;
+
+  function parseYear(raw) {
+    const m = String(raw || "").match(/\b(17|18|19|20)\d{2}\b/);
+    return m ? parseInt(m[0], 10) : null;
+  }
+
+  function formatApproxAge(personName, eventDateRaw, eventDecadeRaw) {
+    const info = personInfoMap[personName.toLowerCase()];
+    if (!info || info.birthYear === null) return "";
+    const eventYear = parseYear(eventDateRaw) || parseYear(eventDecadeRaw);
+    if (eventYear === null) return "";
+    if (eventYear < info.birthYear) return "";
+    if (info.deathYear !== null && eventYear > info.deathYear) return "";
+    const diff = eventYear - info.birthYear;
+    return diff === 0 ? " (infant)" : ` (age ~${diff})`;
+  }
 
   function onLookupDone() {
     loaded++;
@@ -471,10 +487,20 @@
   window.archiveLookupWho = res => {
     if (res && res.status !== "error" && res.table) {
       const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
-      const iN = cols.indexOf("name"), iU = cols.indexOf("who_url");
+      const idx = names => cols.findIndex(h => names.includes(h));
+      const iN = idx(["name"]);
+      const iU = idx(["who_url", "who url", "url"]);
+      const iB = idx(["birth_year", "birth year", "birthyear"]);
+      const iD = idx(["death_year", "death year", "deathyear"]);
       (res.table.rows || []).forEach(r => {
-        const n = getCell(r, iN), u = getCell(r, iU);
-        if (n && u) personUrlMap[n.toLowerCase()] = u;
+        const n = getCell(r, iN);
+        if (!n || n.toLowerCase() === "name") return;
+        const u = getCell(r, iU);
+        if (u) personUrlMap[n.toLowerCase()] = u;
+        personInfoMap[n.toLowerCase()] = {
+          birthYear: parseYear(getCell(r, iB)),
+          deathYear: parseYear(getCell(r, iD))
+        };
       });
     }
     onLookupDone();
@@ -567,11 +593,16 @@
       }
 
       const row = sortedEvents[currentIdx].r;
+      const eventDateRaw = getCell(row, iDate);
+      const eventDecadeRaw = getCell(row, iDec);
       const prevItem = currentIdx > 0 ? sortedEvents[currentIdx - 1] : null;
       const nextItem = currentIdx < sortedEvents.length - 1 ? sortedEvents[currentIdx + 1] : null;
 
       const people = Array.from(new Set(splitList(getCell(row, iP)))).sort(byAlpha)
-        .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
+        .map(p => ({
+          title: p + formatApproxAge(p, eventDateRaw, eventDecadeRaw),
+          url: personUrlMap[p.toLowerCase()] || ""
+        }));
       const places = Array.from(new Set(splitList(getCell(row, iPl)))).sort(byAlpha)
         .map(p => ({ title: p, url: placeUrlMap[p.toLowerCase()] || "" }));
       const directStories = splitList(getCell(row, iS));
