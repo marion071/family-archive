@@ -53,6 +53,7 @@
     }
     a.item-chip:hover { background-color: #dbeafe; }
     .date-tag { font-weight: 500; margin-left: 4px; font-size: 13px; }
+    .photo-note { font-weight: 400; font-style: italic; color: #334155; }
     .status-note { font-size: 14px; color: #000000; margin: 0; }
     .event-nav-bar {
       display: flex;
@@ -150,11 +151,48 @@
     }
     const chips = items.map(item => {
       const dateHTML = (showDate && item.labelDate) ? `<span class="date-tag">(${esc(item.labelDate)})</span>` : "";
+      const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
       return item.url
-        ? `<a class="item-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}${dateHTML}</a>`
-        : `<span class="item-chip">${esc(item.title)}${dateHTML}</span>`;
+        ? `<a class="item-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}${dateHTML}${noteHTML}</a>`
+        : `<span class="item-chip">${esc(item.title)}${dateHTML}${noteHTML}</span>`;
     }).join("");
     return `<div class="section-block"><p class="heading">${esc(heading)}</p><div class="chip-list">${chips}</div></div>`;
+  }
+
+  function getFinalFolder(dirRaw) {
+    const parts = String(dirRaw || "").trim().split(/[\\/]+/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : "";
+  }
+
+  function parsePhotoRows(res, matchColNames) {
+    if (!res || res.status === "error" || !res.table) return [];
+    const cols = res.table.cols.map(c => (c.label || "").trim().toLowerCase());
+    const idx = names => cols.findIndex(h => names.includes(h));
+
+    const iFile = idx(["filename", "file_name", "file name"]);
+    const iDir = idx(["directory", "folder", "path"]);
+    const iStatus = idx(["edit_status", "edit status", "status"]);
+    const iPubNote = idx(["public_note", "public note"]);
+    const iMatch = idx(matchColNames);
+
+    if (iFile < 0 || iMatch < 0) return [];
+
+    return (res.table.rows || [])
+      .filter(r => {
+        const fn = getCell(r, iFile);
+        if (!fn || fn.toLowerCase() === "filename") return false;
+        const st = iStatus >= 0 ? getCell(r, iStatus).toLowerCase() : "";
+        if (st === "exclude") return false;
+        return splitList(getCell(r, iMatch)).map(v => v.toLowerCase()).includes(target);
+      })
+      .map(r => {
+        const fn = getCell(r, iFile);
+        const folder = iDir >= 0 ? getFinalFolder(getCell(r, iDir)) : "";
+        const label = folder ? `${folder} / ${fn}` : fn;
+        const pubNote = iPubNote >= 0 ? getCell(r, iPubNote) : "";
+        return { title: label, url: "", publicNote: pubNote };
+      })
+      .sort((a, b) => byAlpha(a.title, b.title));
   }
 
   const isEvent = typeof EVENT_TITLE !== "undefined";
@@ -192,6 +230,16 @@
      ========================================================= */
   if (isRecipe) {
     let personUrlMap = {};
+    let photoList = [];
+    let recipeTabsDone = 0;
+    let recipeHtml = "";
+
+    function renderRecipe() {
+      recipeTabsDone++;
+      if (recipeTabsDone < 2) return;
+      const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
+      root.innerHTML = banner + recipeHtml + buildSection("Related Photos", photoList, "", false);
+    }
 
     window.archiveRecipeWho = res => {
       personUrlMap = {};
@@ -207,9 +255,9 @@
     };
 
     window.archiveRecipeSelf = res => {
-      const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
       if (!res || res.status === "error" || !res.table) {
-        root.innerHTML = banner + `<p class="status-note">Could not load recipe details right now.</p>`;
+        recipeHtml = `<p class="status-note">Could not load recipe details right now.</p>`;
+        renderRecipe();
         return;
       }
 
@@ -220,17 +268,25 @@
 
       const row = (res.table.rows || []).find(r => getCell(r, iName).toLowerCase() === target);
       if (!row) {
-        root.innerHTML = banner + `<p class="status-note">No matching recipe row found yet.</p>`;
+        recipeHtml = `<p class="status-note">No matching recipe row found yet.</p>`;
+        renderRecipe();
         return;
       }
 
       const people = Array.from(new Set(splitList(getCell(row, iPeople)))).sort(byAlpha)
         .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
 
-      root.innerHTML = banner + buildSection("Associated People", people, "No people listed yet.", false);
+      recipeHtml = buildSection("Associated People", people, "No people listed yet.", false);
+      renderRecipe();
+    };
+
+    window.archiveRecipePhotos = res => {
+      photoList = parsePhotoRows(res, ["recipe", "recipes", "recipe_name", "recipe name"]);
+      renderRecipe();
     };
 
     loadTab("Who", "archiveRecipeWho");
+    loadTab("Photos", "archiveRecipePhotos");
     return;
   }
 
@@ -242,6 +298,7 @@
     let storyList = [];
     let placeList = [];
     let recipeList = [];
+    let photoList = [];
     let placeUrlMap = {};
 
     const hasPerson = raw => splitList(raw).map(p => p.toLowerCase()).includes(target);
@@ -323,14 +380,20 @@
           .map(r => ({ title: getCell(r, iName), url: getCell(r, iUrl) }))
           .sort((a, b) => byAlpha(a.title, b.title));
       }
+      loadTab("Photos", "archiveWhoPhotos");
+    };
+
+    window.archiveWhoPhotos = res => {
+      photoList = parsePhotoRows(res, ["subject", "subjects", "people", "who"]);
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
       const html = [
         buildSection("Featured in the Book of When", whenList, "", true),
         buildSection("Featured in the Book of Stories", storyList, "", true),
         buildSection("Related Places", placeList, "", false),
-        buildSection("Associated Recipes", recipeList, "", false)
+        buildSection("Associated Recipes", recipeList, "", false),
+        buildSection("Related Photos", photoList, "", false)
       ].filter(Boolean).join("");
-      root.innerHTML = banner + (html || `<p class="status-note">No events, stories, places, or recipes linked yet.</p>`);
+      root.innerHTML = banner + (html || `<p class="status-note">No events, stories, places, recipes, or photos linked yet.</p>`);
     };
 
     loadTab("When", "archiveWhoWhen");
@@ -347,13 +410,14 @@
     let eventPlacePeople = [];
     let matchedEvents = [];
     let matchedStories = [];
+    let photoList = [];
     let placeTabsDone = 0;
 
     const hasPlace = raw => splitList(raw).map(p => p.toLowerCase()).includes(target);
 
     function renderPlace() {
       placeTabsDone++;
-      if (placeTabsDone < 3) return;
+      if (placeTabsDone < 4) return;
 
       const combinedMap = {};
       [...directPlacePeople, ...storyPlacePeople, ...eventPlacePeople].forEach(name => {
@@ -373,9 +437,10 @@
       const html = [
         buildSection("Connected People", matchedPeople, "", false),
         buildSection("Events at This Place", matchedEvents, "", true),
-        buildSection("Stories Mentioning This Place", matchedStories, "", true)
+        buildSection("Stories Mentioning This Place", matchedStories, "", true),
+        buildSection("Related Photos", photoList, "", false)
       ].filter(Boolean).join("");
-      root.innerHTML = banner + (html || `<p class="status-note">No people, events, or stories linked to this place yet.</p>`);
+      root.innerHTML = banner + (html || `<p class="status-note">No people, events, stories, or photos linked to this place yet.</p>`);
     }
 
     window.archivePlaceWho = res => {
@@ -448,9 +513,15 @@
       renderPlace();
     };
 
+    window.archivePlacePhotos = res => {
+      photoList = parsePhotoRows(res, ["place", "places", "location", "where"]);
+      renderPlace();
+    };
+
     loadTab("Who", "archivePlaceWho");
     loadTab("When", "archivePlaceWhen");
     loadTab("Stories", "archivePlaceStories");
+    loadTab("Photos", "archivePlacePhotos");
     return;
   }
 
@@ -459,9 +530,10 @@
      ========================================================= */
   let personUrlMap = {}, personInfoMap = {}, placeUrlMap = {}, storyUrlMap = {}, eventMap = {};
   let reverseMatchedStories = [];
+  let photoList = [];
   let loaded = 0;
 
- function parseYear(raw) {
+  function parseYear(raw) {
     const m = String(raw || "").match(/(?:^|\D)((?:17|18|19|20)\d{2})(?:\D|$)/);
     return m ? parseInt(m[1], 10) : null;
   }
@@ -479,7 +551,7 @@
 
   function onLookupDone() {
     loaded++;
-    if (loaded === 3) {
+    if (loaded === 4) {
       loadTab(isEvent ? "When" : "Stories", "archiveRenderTarget");
     }
   }
@@ -546,6 +618,16 @@
         });
       }
     }
+    onLookupDone();
+  };
+
+  window.archiveLookupPhotos = res => {
+    photoList = parsePhotoRows(
+      res,
+      isEvent
+        ? ["event_title", "event title", "events", "event", "when"]
+        : ["story_title", "story title", "stories", "story"]
+    );
     onLookupDone();
   };
 
@@ -619,7 +701,7 @@
         if ((prevItem && prevUrl) || (nextItem && nextUrl)) {
           navHTML += `<div class="event-nav-bar">`;
           if (prevItem && prevUrl) {
-            navHTML += `<a class="event-nav-btn prev" href="${esc(prevUrl)}" target="_blank">` +
+            navHTML += `<a class="event-nav-btn prev" href="${esc(prevUrl)}" target="_blank" rel="noopener noreferrer">` +
               `<span class="event-nav-dir">&larr; Previous Event</span>` +
               `<span class="event-nav-title">${esc(prevItem.title)}</span>` +
               (prevDate ? `<span class="event-nav-date">${esc(prevDate)}</span>` : ``) +
@@ -629,7 +711,7 @@
           }
 
           if (nextItem && nextUrl) {
-            navHTML += `<a class="event-nav-btn next" href="${esc(nextUrl)}" target="_blank">` +
+            navHTML += `<a class="event-nav-btn next" href="${esc(nextUrl)}" target="_blank" rel="noopener noreferrer">` +
               `<span class="event-nav-dir">Next Event &rarr;</span>` +
               `<span class="event-nav-title">${esc(nextItem.title)}</span>` +
               (nextDate ? `<span class="event-nav-date">${esc(nextDate)}</span>` : ``) +
@@ -645,6 +727,7 @@
         buildSection("People Featured in This Event", people, "No people listed yet.", false) +
         buildSection("Places Featured in This Event", places, "No places listed yet.", false) +
         buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false) +
+        buildSection("Related Photos", photoList, "", false) +
         navHTML;
     } else {
       const iT = idx(["story_title", "story title", "page_title", "title"]);
@@ -670,14 +753,16 @@
       const html = [
         buildSection("People Featured in This Story", people, "", false),
         buildSection("Events Featured in This Story", events, "", true),
-        buildSection("Places Featured in This Story", places, "", false)
+        buildSection("Places Featured in This Story", places, "", false),
+        buildSection("Related Photos", photoList, "", false)
       ].filter(Boolean).join("");
 
-      root.innerHTML = banner + (html || `<p class="status-note">No people, events, or places linked yet.</p>`);
+      root.innerHTML = banner + (html || `<p class="status-note">No people, events, places, or photos linked yet.</p>`);
     }
   };
 
   loadTab("Who", "archiveLookupWho");
   loadTab("WHERE", "archiveLookupWhere");
   loadTab(isEvent ? "Stories" : "When", "archiveLookupThird");
+  loadTab("Photos", "archiveLookupPhotos");
 })();
