@@ -62,7 +62,7 @@
     }
     .plain-list li {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 400;
       color: #1e293b;
       line-height: 1.35;
     }
