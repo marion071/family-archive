@@ -3,7 +3,6 @@
 
   const STYLES = `
     * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    /* body { margin: 0; padding: 6px 2px; background: transparent; color: #000000; } */
     body {
       margin: 0;
       padding: 14px;
@@ -33,6 +32,7 @@
       margin: 0 0 8px 0;
     }
     .chip-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .item-chip {
       display: inline-block;
       background-color: #f3f4f6;
@@ -53,6 +53,19 @@
     }
     a.item-chip:hover { background-color: #dbeafe; }
     .date-tag { font-weight: 500; margin-left: 4px; font-size: 13px; }
+    .plain-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .plain-list li {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e293b;
+      line-height: 1.35;
+    }
     .photo-note { font-weight: 400; font-style: italic; color: #334155; }
     .status-note { font-size: 14px; color: #000000; margin: 0; }
     .event-nav-bar {
@@ -144,11 +157,20 @@
     document.head.appendChild(s);
   }
 
-  function buildSection(heading, items, emptyText, showDate) {
+  // layout: "stack" (default vertical chips), "wrap" (horizontal wrapped chips), "list" (compact bulleted text)
+  function buildSection(heading, items, emptyText, showDate, layout) {
     if (!items.length && !emptyText) return "";
     if (!items.length) {
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
+    if (layout === "list") {
+      const rows = items.map(item => {
+        const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
+        return `<li>${esc(item.title)}${noteHTML}</li>`;
+      }).join("");
+      return `<div class="section-block"><p class="heading">${esc(heading)}</p><ul class="plain-list">${rows}</ul></div>`;
+    }
+    const containerClass = layout === "wrap" ? "chip-wrap" : "chip-list";
     const chips = items.map(item => {
       const dateHTML = (showDate && item.labelDate) ? `<span class="date-tag">(${esc(item.labelDate)})</span>` : "";
       const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
@@ -156,7 +178,7 @@
         ? `<a class="item-chip" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}${dateHTML}${noteHTML}</a>`
         : `<span class="item-chip">${esc(item.title)}${dateHTML}${noteHTML}</span>`;
     }).join("");
-    return `<div class="section-block"><p class="heading">${esc(heading)}</p><div class="chip-list">${chips}</div></div>`;
+    return `<div class="section-block"><p class="heading">${esc(heading)}</p><div class="${containerClass}">${chips}</div></div>`;
   }
 
   function getFinalFolder(dirRaw) {
@@ -238,7 +260,7 @@
       recipeTabsDone++;
       if (recipeTabsDone < 2) return;
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
-      root.innerHTML = banner + recipeHtml + buildSection("Related Photos", photoList, "", false);
+      root.innerHTML = banner + recipeHtml + buildSection("Related Photos", photoList, "", false, "list");
     }
 
     window.archiveRecipeWho = res => {
@@ -276,7 +298,7 @@
       const people = Array.from(new Set(splitList(getCell(row, iPeople)))).sort(byAlpha)
         .map(p => ({ title: p, url: personUrlMap[p.toLowerCase()] || "" }));
 
-      recipeHtml = buildSection("Associated People", people, "No people listed yet.", false);
+      recipeHtml = buildSection("Associated People", people, "No people listed yet.", false, "wrap");
       renderRecipe();
     };
 
@@ -387,11 +409,11 @@
       photoList = parsePhotoRows(res, ["subject", "subjects", "people", "who"]);
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
       const html = [
-        buildSection("Featured in the Book of When", whenList, "", true),
-        buildSection("Featured in the Book of Stories", storyList, "", true),
-        buildSection("Related Places", placeList, "", false),
-        buildSection("Associated Recipes", recipeList, "", false),
-        buildSection("Related Photos", photoList, "", false)
+        buildSection("Featured in the Book of When", whenList, "", true, "stack"),
+        buildSection("Featured in the Book of Stories", storyList, "", true, "stack"),
+        buildSection("Related Places", placeList, "", false, "wrap"),
+        buildSection("Associated Recipes", recipeList, "", false, "stack"),
+        buildSection("Related Photos", photoList, "", false, "list")
       ].filter(Boolean).join("");
       root.innerHTML = banner + (html || `<p class="status-note">No events, stories, places, recipes, or photos linked yet.</p>`);
     };
@@ -435,10 +457,10 @@
 
       const banner = `<div class="widget-banner">${esc(displayTitle)}</div>`;
       const html = [
-        buildSection("Connected People", matchedPeople, "", false),
-        buildSection("Events at This Place", matchedEvents, "", true),
-        buildSection("Stories Mentioning This Place", matchedStories, "", true),
-        buildSection("Related Photos", photoList, "", false)
+        buildSection("Connected People", matchedPeople, "", false, "wrap"),
+        buildSection("Events at This Place", matchedEvents, "", true, "stack"),
+        buildSection("Stories Mentioning This Place", matchedStories, "", true, "stack"),
+        buildSection("Related Photos", photoList, "", false, "list")
       ].filter(Boolean).join("");
       root.innerHTML = banner + (html || `<p class="status-note">No people, events, stories, or photos linked to this place yet.</p>`);
     }
@@ -724,10 +746,10 @@
       }
 
       root.innerHTML = banner +
-        buildSection("People Featured in This Event", people, "No people listed yet.", false) +
-        buildSection("Places Featured in This Event", places, "No places listed yet.", false) +
-        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false) +
-        buildSection("Related Photos", photoList, "", false) +
+        buildSection("People Featured in This Event", people, "No people listed yet.", false, "wrap") +
+        buildSection("Places Featured in This Event", places, "No places listed yet.", false, "wrap") +
+        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false, "stack") +
+        buildSection("Related Photos", photoList, "", false, "list") +
         navHTML;
     } else {
       const iT = idx(["story_title", "story title", "page_title", "title"]);
@@ -751,10 +773,10 @@
         .map(p => ({ title: p, url: placeUrlMap[p.toLowerCase()] || "" }));
 
       const html = [
-        buildSection("People Featured in This Story", people, "", false),
-        buildSection("Events Featured in This Story", events, "", true),
-        buildSection("Places Featured in This Story", places, "", false),
-        buildSection("Related Photos", photoList, "", false)
+        buildSection("People Featured in This Story", people, "", false, "wrap"),
+        buildSection("Events Featured in This Story", events, "", true, "stack"),
+        buildSection("Places Featured in This Story", places, "", false, "wrap"),
+        buildSection("Related Photos", photoList, "", false, "list")
       ].filter(Boolean).join("");
 
       root.innerHTML = banner + (html || `<p class="status-note">No people, events, places, or photos linked yet.</p>`);
