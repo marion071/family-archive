@@ -77,6 +77,29 @@
       padding-top: 14px;
       border-top: 2px solid #e5e7eb;
     }
+
+    .heading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 8px 0;
+    }
+    .heading-row .heading { margin: 0; }
+    .mini-toggle {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      color: #1e293b;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .mini-toggle:hover { background: #e2e8f0; }
+    .photo-title { color: #0f172a; }
+    .hide-photo-titles .photo-title { display: none; }
+    
     .event-nav-btn {
       flex: 1;
       display: flex;
