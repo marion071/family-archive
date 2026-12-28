@@ -193,6 +193,21 @@
     if (!items.length) {
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
+
+      if (layout === "list") {
+      const hasAnyTitle = items.some(item => item.photoTitle);
+      const toggleBtn = hasAnyTitle
+        ? `<button type="button" class="mini-toggle">Hide Titles</button>`
+        : "";
+      const rows = items.map(item => {
+        const titleHTML = item.photoTitle ? `<span class="photo-title"> &mdash; ${esc(item.photoTitle)}</span>` : "";
+        const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
+        return `<li>${esc(item.title)}${titleHTML}${noteHTML}</li>`;
+      }).join("");
+      return `<div class="section-block"><div class="heading-row"><p class="heading">${esc(heading)}</p>${toggleBtn}</div><ul class="plain-list">${rows}</ul></div>`;
+    }
+
+    /* -- default to hide the photo title
     if (layout === "list") {
       const hasAnyTitle = items.some(item => item.photoTitle);
       const toggleBtn = hasAnyTitle
@@ -205,6 +220,7 @@
       }).join("");
       return `<div class="section-block"><div class="heading-row"><p class="heading">${esc(heading)}</p>${toggleBtn}</div><ul class="plain-list hide-photo-titles">${rows}</ul></div>`;
     }
+    */
     const containerClass = layout === "wrap" ? "chip-wrap" : "chip-list";
     const chips = items.map(item => {
       const dateHTML = (showDate && item.labelDate) ? `<span class="date-tag">(${esc(item.labelDate)})</span>` : "";
