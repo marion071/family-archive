@@ -31,6 +31,25 @@
       letter-spacing: 0.04em;
       margin: 0 0 8px 0;
     }
+    .heading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 8px 0;
+    }
+    .heading-row .heading { margin: 0; }
+    .mini-toggle {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      color: #1e293b;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .mini-toggle:hover { background: #e2e8f0; }
     .chip-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .item-chip {
@@ -66,6 +85,8 @@
       color: #1e293b;
       line-height: 1.35;
     }
+    .photo-title { color: #0f172a; }
+    .hide-photo-titles .photo-title { display: none; }
     .photo-note { font-weight: 400; font-style: italic; color: #334155; }
     .status-note { font-size: 14px; color: #000000; margin: 0; }
     .event-nav-bar {
@@ -77,29 +98,6 @@
       padding-top: 14px;
       border-top: 2px solid #e5e7eb;
     }
-
-    .heading-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin: 0 0 8px 0;
-    }
-    .heading-row .heading { margin: 0; }
-    .mini-toggle {
-      background: #ffffff;
-      border: 1px solid #94a3b8;
-      color: #1e293b;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 4px;
-      cursor: pointer;
-    }
-    .mini-toggle:hover { background: #e2e8f0; }
-    .photo-title { color: #0f172a; }
-    .hide-photo-titles .photo-title { display: none; }
-    
     .event-nav-btn {
       flex: 1;
       display: flex;
@@ -149,6 +147,15 @@
   const root = document.createElement("div");
   document.body.appendChild(root);
 
+  root.addEventListener("click", e => {
+    const btn = e.target.closest(".mini-toggle");
+    if (!btn) return;
+    const listEl = btn.closest(".section-block").querySelector(".plain-list");
+    if (!listEl) return;
+    const isHidden = listEl.classList.toggle("hide-photo-titles");
+    btn.textContent = isHidden ? "Show Titles" : "Hide Titles";
+  });
+
   const esc = s => String(s || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -180,18 +187,23 @@
     document.head.appendChild(s);
   }
 
-  // layout: "stack" (default vertical chips), "wrap" (horizontal wrapped chips), "list" (compact bulleted text)
+  // layout: "stack" (default vertical chips), "wrap" (horizontal wrapped chips), "list" (compact bulleted text with optional title toggle)
   function buildSection(heading, items, emptyText, showDate, layout) {
     if (!items.length && !emptyText) return "";
     if (!items.length) {
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
     if (layout === "list") {
+      const hasAnyTitle = items.some(item => item.photoTitle);
+      const toggleBtn = hasAnyTitle
+        ? `<button type="button" class="mini-toggle">Show Titles</button>`
+        : "";
       const rows = items.map(item => {
+        const titleHTML = item.photoTitle ? `<span class="photo-title"> &mdash; ${esc(item.photoTitle)}</span>` : "";
         const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
-        return `<li>${esc(item.title)}${noteHTML}</li>`;
+        return `<li>${esc(item.title)}${titleHTML}${noteHTML}</li>`;
       }).join("");
-      return `<div class="section-block"><p class="heading">${esc(heading)}</p><ul class="plain-list">${rows}</ul></div>`;
+      return `<div class="section-block"><div class="heading-row"><p class="heading">${esc(heading)}</p>${toggleBtn}</div><ul class="plain-list hide-photo-titles">${rows}</ul></div>`;
     }
     const containerClass = layout === "wrap" ? "chip-wrap" : "chip-list";
     const chips = items.map(item => {
@@ -216,6 +228,7 @@
 
     const iFile = idx(["filename", "file_name", "file name"]);
     const iDir = idx(["directory", "folder", "path"]);
+    const iTitle = idx(["title", "photo_title", "photo title"]);
     const iStatus = idx(["edit_status", "edit status", "status"]);
     const iPubNote = idx(["public_note", "public note"]);
     const iMatch = idx(matchColNames);
@@ -234,8 +247,9 @@
         const fn = getCell(r, iFile);
         const folder = iDir >= 0 ? getFinalFolder(getCell(r, iDir)) : "";
         const label = folder ? `${folder} / ${fn}` : fn;
+        const pTitle = iTitle >= 0 ? getCell(r, iTitle) : "";
         const pubNote = iPubNote >= 0 ? getCell(r, iPubNote) : "";
-        return { title: label, url: "", publicNote: pubNote };
+        return { title: label, url: "", photoTitle: pTitle, publicNote: pubNote };
       })
       .sort((a, b) => byAlpha(a.title, b.title));
   }
