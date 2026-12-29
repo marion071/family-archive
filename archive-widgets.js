@@ -50,6 +50,30 @@
       cursor: pointer;
     }
     .mini-toggle:hover { background: #e2e8f0; }
+    .collapse-toggle {
+      background: none;
+      border: none;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .collapse-toggle:hover .heading { text-decoration: underline; }
+    .collapse-arrow {
+      font-size: 13px;
+      color: #1e293b;
+      width: 12px;
+      display: inline-block;
+    }
+    .section-block.is-collapsed .section-body,
+    .section-block.is-collapsed .mini-toggle {
+      display: none;
+    }
+
+
+    
     .chip-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .item-chip {
@@ -64,6 +88,7 @@
       border-radius: 6px;
       line-height: 1.3;
     }
+    
     a.item-chip {
       background-color: #eff6ff;
       border-color: #93c5fd;
@@ -147,7 +172,17 @@
   const root = document.createElement("div");
   document.body.appendChild(root);
 
-  root.addEventListener("click", e => {
+ root.addEventListener("click", e => {
+    const collapseBtn = e.target.closest(".collapse-toggle");
+    if (collapseBtn) {
+      const section = collapseBtn.closest(".section-block");
+      const arrow = collapseBtn.querySelector(".collapse-arrow");
+      const isCollapsed = section.classList.toggle("is-collapsed");
+      collapseBtn.setAttribute("aria-expanded", String(!isCollapsed));
+      if (arrow) arrow.textContent = isCollapsed ? "▸" : "▾";
+      return;
+    }
+
     const btn = e.target.closest(".mini-toggle");
     if (!btn) return;
     const listEl = btn.closest(".section-block").querySelector(".plain-list");
@@ -194,7 +229,7 @@
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
 
-      if (layout === "list") {
+ if (layout === "list") {
       const hasAnyTitle = items.some(item => item.photoTitle);
       const toggleBtn = hasAnyTitle
         ? `<button type="button" class="mini-toggle">Hide Titles</button>`
@@ -204,23 +239,18 @@
         const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
         return `<li>${esc(item.title)}${titleHTML}${noteHTML}</li>`;
       }).join("");
-      return `<div class="section-block"><div class="heading-row"><p class="heading">${esc(heading)}</p>${toggleBtn}</div><ul class="plain-list">${rows}</ul></div>`;
+      return `<div class="section-block is-collapsed">` +
+        `<div class="heading-row">` +
+          `<button type="button" class="collapse-toggle" aria-expanded="false">` +
+            `<span class="collapse-arrow">▸</span>` +
+            `<span class="heading">${esc(heading)}</span>` +
+          `</button>` +
+          `${toggleBtn}` +
+        `</div>` +
+        `<div class="section-body"><ul class="plain-list">${rows}</ul></div>` +
+      `</div>`;
     }
-
-    /* -- default to hide the photo title
-    if (layout === "list") {
-      const hasAnyTitle = items.some(item => item.photoTitle);
-      const toggleBtn = hasAnyTitle
-        ? `<button type="button" class="mini-toggle">Show Titles</button>`
-        : "";
-      const rows = items.map(item => {
-        const titleHTML = item.photoTitle ? `<span class="photo-title"> &mdash; ${esc(item.photoTitle)}</span>` : "";
-        const noteHTML = item.publicNote ? `<span class="photo-note"> &mdash; ${esc(item.publicNote)}</span>` : "";
-        return `<li>${esc(item.title)}${titleHTML}${noteHTML}</li>`;
-      }).join("");
-      return `<div class="section-block"><div class="heading-row"><p class="heading">${esc(heading)}</p>${toggleBtn}</div><ul class="plain-list hide-photo-titles">${rows}</ul></div>`;
-    }
-    */
+  
     const containerClass = layout === "wrap" ? "chip-wrap" : "chip-list";
     const chips = items.map(item => {
       const dateHTML = (showDate && item.labelDate) ? `<span class="date-tag">(${esc(item.labelDate)})</span>` : "";
@@ -801,7 +831,7 @@
       root.innerHTML = banner +
         buildSection("People Featured in This Event", people, "No people listed yet.", false, "wrap") +
         buildSection("Places Featured in This Event", places, "No places listed yet.", false, "wrap") +
-        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false, "stack") +
+        buildSection("Stories Referenced in This Event", stories, "No stories listed yet.", false, "wrap") +
         buildSection(`Related Photos (${photoList.length})`, photoList, "", false, "list") +
         navHTML;
     } else {
