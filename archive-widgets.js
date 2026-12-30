@@ -113,6 +113,15 @@
     .photo-title { color: #0f172a; }
     .hide-photo-titles .photo-title { display: none; }
     .photo-note { font-weight: 400; font-style: italic; color: #334155; }
+
+ .photo-scope-note {
+      font-size: 12px;
+      font-style: italic;
+      color: #475569;
+      margin: 0 0 8px 0;
+    }
+
+    
     .status-note { font-size: 14px; color: #000000; margin: 0; }
     .event-nav-bar {
       display: flex;
@@ -229,7 +238,7 @@
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
 
- if (layout === "list") {
+    if (layout === "list") {
       const hasAnyTitle = items.some(item => item.photoTitle);
       const toggleBtn = hasAnyTitle
         ? `<button type="button" class="mini-toggle">Hide Titles</button>`
@@ -247,9 +256,15 @@
           `</button>` +
           `${toggleBtn}` +
         `</div>` +
-        `<div class="section-body"><ul class="plain-list">${rows}</ul></div>` +
+        `<div class="section-body">` +
+          `<p class="photo-scope-note">Cataloged archive files only; recent photos displayed above may not appear here.</p>` +
+          `<ul class="plain-list">${rows}</ul>` +
+        `</div>` +
       `</div>`;
     }
+
+
+    
   
     const containerClass = layout === "wrap" ? "chip-wrap" : "chip-list";
     const chips = items.map(item => {
