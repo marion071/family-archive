@@ -3,14 +3,14 @@
 
   const STYLES = `
     * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    body {
-      margin: 0;
-      padding: 14px;
-      background-color: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      color: #000000;
-    }
+  body {
+    margin: 0;
+    padding: 14px;
+    background-color: #f1f5f9;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    color: #000000;
+  }
     .widget-banner {
       font-size: 16px;
       font-weight: 700;
