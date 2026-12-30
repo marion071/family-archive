@@ -233,8 +233,8 @@
 
   // layout: "stack" (default vertical chips), "wrap" (horizontal wrapped chips), "list" (compact bulleted text with optional title toggle)
   function buildSection(heading, items, emptyText, showDate, layout) {
-    if (!items.length && !emptyText) return "";
-    if (!items.length) {
+    if (!items.length && !emptyText && layout !== "list") return "";
+    if (!items.length && layout !== "list") {
       return `<div class="section-block"><p class="heading">${esc(heading)}</p><p class="status-note">${esc(emptyText)}</p></div>`;
     }
 
@@ -258,7 +258,7 @@
         `</div>` +
         `<div class="section-body">` +
           `<p class="photo-scope-note">Cataloged archive files only; recent photos displayed above may not appear here.</p>` +
-          `<ul class="plain-list">${rows}</ul>` +
+          (items.length ? `<ul class="plain-list">${rows}</ul>` : ``) +
         `</div>` +
       `</div>`;
     }
