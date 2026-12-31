@@ -3,6 +3,7 @@
   const WHO_TAB = "Who";
   const WHEN_TAB = "WHEN";
   const MARRIAGES_TAB = "Marriages";
+  const WHERE_TAB = "WHERE";
 
   const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
@@ -85,7 +86,7 @@
       margin: 0 0 12px 0;
     }
     .fd-month-section {
-      margin-bottom: 20px;
+      margin-bottom: 22px;
     }
     .fd-month-heading {
       font-size: 14px;
@@ -94,9 +95,21 @@
       letter-spacing: 0.04em;
       border-bottom: 1.5px solid #000000;
       padding-bottom: 4px;
-      margin: 0 0 10px 0;
+      margin: 0 0 8px 0;
       display: flex;
       justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .fd-month-heading a {
+      color: #000000;
+      text-decoration: underline;
+    }
+    .fd-place-note {
+      font-size: 13px;
+      color: #444444;
+      margin: -2px 0 10px 0;
+      font-style: italic;
     }
     .fd-list {
       list-style: none;
@@ -136,6 +149,18 @@
       color: #333333;
       border: 1px solid #d4d4d4;
     }
+    .fd-burial-meta {
+      margin-left: auto;
+      font-size: 13px;
+      color: #333333;
+      background: #f7f7f7;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+      padding: 2px 8px;
+    }
+    .fd-burial-meta a {
+      font-weight: 600;
+    }
     .fd-event-link {
       margin-left: auto;
       font-size: 13px;
@@ -158,6 +183,7 @@
   let whoData = null;
   let whenData = null;
   let marriagesData = null;
+  let whereData = null;
 
   const esc = s => String(s || "")
     .replace(/&/g, "&amp;")
@@ -243,12 +269,33 @@
   }
 
   function buildReport() {
-    if (!whoData || !whenData || !marriagesData) return;
+    if (!whoData || !whenData || !marriagesData || !whereData) return;
 
     const peopleMap = {};
+    const whereMap = {};
     const births = [];
     const deaths = [];
+    const burials = [];
     const marriages = [];
+
+    // 0. Process WHERE (Place -> Place_URL & Public_Note)
+    if (whereData.status !== "error" && whereData.table) {
+      const pCols = (whereData.table.cols || []).map(c => (c.label || "").trim().toLowerCase());
+      const pIdx = names => pCols.findIndex(h => names.includes(h));
+      const iPlace = pIdx(["place", "name", "where"]);
+      const iPlaceUrl = pIdx(["place_url", "place url", "where_url", "url"]);
+      const iPublicNote = pIdx(["public_note", "public note", "address", "note", "notes"]);
+
+      (whereData.table.rows || []).forEach(r => {
+        const placeName = getCell(r, iPlace);
+        if (!placeName || placeName.toLowerCase() === "place") return;
+        whereMap[placeName.toLowerCase()] = {
+          name: placeName,
+          url: getCell(r, iPlaceUrl),
+          note: getCell(r, iPublicNote)
+        };
+      });
+    }
 
     // 1. Process WHO
     const wCols = (whoData.table && whoData.table.cols ? whoData.table.cols : []).map(c => (c.label || "").trim().toLowerCase());
@@ -258,6 +305,10 @@
     const iStatus = wIdx(["status"]);
     const iBirth = wIdx(["birth_date", "birth date", "birth_year", "birth year", "birth", "dob"]);
     const iDeath = wIdx(["death_date", "death date", "death_year", "death year", "death", "dod"]);
+    const iBurialPlace = wIdx(["burial_place", "burial place", "burial", "cemetery"]);
+    const iPlotId = wIdx(["plot_id", "plot id", "plot", "grave"]);
+
+    const cemeterySet = new Set();
 
     (whoData.table && whoData.table.rows ? whoData.table.rows : []).forEach(r => {
       const name = getCell(r, iName);
@@ -265,6 +316,11 @@
       const url = getCell(r, iUrl);
       const rawStatus = getCell(r, iStatus).toLowerCase();
       const status = rawStatus === "living" ? "living" : "deceased";
+      const burialPlace = getCell(r, iBurialPlace);
+      const plotId = getCell(r, iPlotId);
+      const whereInfo = burialPlace ? (whereMap[burialPlace.toLowerCase()] || null) : null;
+
+      if (burialPlace) cemeterySet.add(burialPlace);
 
       peopleMap[name.toLowerCase()] = { name, url, status };
 
@@ -275,7 +331,30 @@
 
       const dParts = parseDateParts(getCell(r, iDeath));
       if (dParts) {
-        deaths.push({ name, url, status: "deceased", parts: dParts, dateStr: formatYMD(dParts) });
+        deaths.push({
+          name,
+          url,
+          status: "deceased",
+          parts: dParts,
+          dateStr: formatYMD(dParts),
+          burialPlace,
+          burialUrl: whereInfo ? whereInfo.url : "",
+          plotId
+        });
+      }
+
+      if (status === "deceased" || burialPlace || plotId) {
+        burials.push({
+          name,
+          url,
+          status: "deceased",
+          parts: dParts,
+          dateStr: dParts ? formatYMD(dParts) : "Date unknown",
+          burialPlace: burialPlace || "",
+          burialUrl: whereInfo ? whereInfo.url : "",
+          burialNote: whereInfo ? whereInfo.note : "",
+          plotId
+        });
       }
     });
 
@@ -330,10 +409,14 @@
       });
     }
 
+    const sortedCemeteries = Array.from(cemeterySet).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    const knownBurialsCount = burials.filter(b => b.burialPlace !== "").length;
+
     let activeTab = "births";
     let filterName = "";
     let filterMonth = "all";
     let filterStatus = "all";
+    let filterCemetery = "all";
     let sortMode = "calendar";
     const thisMonth = new Date().getMonth() + 1;
 
@@ -344,14 +427,39 @@
         : `<strong>${esc(p.name)}</strong>`;
     }
 
+    function placeLinkHTML(name, url) {
+      if (!name) return "";
+      return url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`
+        : esc(name);
+    }
+
     function renderView() {
       const q = filterName.trim().toLowerCase();
-      const source = activeTab === "births" ? births : activeTab === "deaths" ? deaths : marriages;
+      const source = activeTab === "births"
+        ? births
+        : activeTab === "deaths"
+          ? deaths
+          : activeTab === "marriages"
+            ? marriages
+            : burials;
 
       const filtered = source.filter(item => {
         if (q) {
-          const hay = activeTab === "marriages" ? item.searchName : item.name.toLowerCase();
+          const hay = activeTab === "marriages"
+            ? item.searchName
+            : activeTab === "cemeteries"
+              ? `${item.name} ${item.burialPlace} ${item.plotId}`.toLowerCase()
+              : item.name.toLowerCase();
           if (!hay.includes(q)) return false;
+        }
+        if (activeTab === "cemeteries") {
+          if (filterCemetery === "known" && !item.burialPlace) return false;
+          if (filterCemetery === "unknown" && item.burialPlace) return false;
+          if (filterCemetery !== "all" && filterCemetery !== "known" && filterCemetery !== "unknown") {
+            if (item.burialPlace.toLowerCase() !== filterCemetery.toLowerCase()) return false;
+          }
+          return true;
         }
         if (activeTab !== "deaths" && filterStatus !== "all" && item.status !== filterStatus) {
           return false;
@@ -377,42 +485,110 @@
         ...MONTH_NAMES.map((m, idx) => `<option value="${idx + 1}" ${filterMonth === String(idx + 1) ? "selected" : ""}>${m}</option>`)
       ].join("");
 
+      const cemeteryOptions = [
+        `<option value="all" ${filterCemetery === "all" ? "selected" : ""}>All Deceased (${burials.length})</option>`,
+        `<option value="known" ${filterCemetery === "known" ? "selected" : ""}>Known Burial Sites (${knownBurialsCount})</option>`,
+        ...sortedCemeteries.map(c => `<option value="${esc(c)}" ${filterCemetery === c ? "selected" : ""}>${esc(c)}</option>`),
+        `<option value="unknown" ${filterCemetery === "unknown" ? "selected" : ""}>Unspecified Cemetery</option>`
+      ].join("");
+
       const tabsHTML = `
         <div class="fd-tabs">
           <button type="button" class="fd-tab ${activeTab === "births" ? "active" : ""}" data-tab="births">Birthdays (${births.length})</button>
           <button type="button" class="fd-tab ${activeTab === "deaths" ? "active" : ""}" data-tab="deaths">Memorials / Deaths (${deaths.length})</button>
           <button type="button" class="fd-tab ${activeTab === "marriages" ? "active" : ""}" data-tab="marriages">Marriages (${marriages.length})</button>
+          <button type="button" class="fd-tab ${activeTab === "cemeteries" ? "active" : ""}" data-tab="cemeteries">Cemeteries (${sortedCemeteries.length})</button>
         </div>
       `;
 
-      const controlsHTML = `
-        <div class="fd-controls">
-          <div class="fd-ctrl-group">
-            <label for="fdName">Name:</label>
-            <input id="fdName" class="fd-input" type="text" placeholder="Filter by name..." value="${esc(filterName)}" />
+      const controlsHTML = activeTab === "cemeteries"
+        ? `
+          <div class="fd-controls">
+            <div class="fd-ctrl-group">
+              <label for="fdName">Search:</label>
+              <input id="fdName" class="fd-input" type="text" placeholder="Name, cemetery, or plot..." value="${esc(filterName)}" />
+            </div>
+            <div class="fd-ctrl-group">
+              <label for="fdCemetery">Cemetery:</label>
+              <select id="fdCemetery" class="fd-select">${cemeteryOptions}</select>
+            </div>
           </div>
-          <div class="fd-ctrl-group">
-            <label for="fdMonth">Month:</label>
-            <select id="fdMonth" class="fd-select">${monthOptions}</select>
+        `
+        : `
+          <div class="fd-controls">
+            <div class="fd-ctrl-group">
+              <label for="fdName">Name:</label>
+              <input id="fdName" class="fd-input" type="text" placeholder="Filter by name..." value="${esc(filterName)}" />
+            </div>
+            <div class="fd-ctrl-group">
+              <label for="fdMonth">Month:</label>
+              <select id="fdMonth" class="fd-select">${monthOptions}</select>
+            </div>
+            <div class="fd-ctrl-group">
+              <label for="fdStatus">Status:</label>
+              <select id="fdStatus" class="fd-select" ${activeTab === "deaths" ? "disabled" : ""}>${statusOptions}</select>
+            </div>
+            <div class="fd-ctrl-group">
+              <label for="fdSort">Sort:</label>
+              <select id="fdSort" class="fd-select">
+                <option value="calendar" ${sortMode === "calendar" ? "selected" : ""}>By Calendar Month</option>
+                <option value="year" ${sortMode === "year" ? "selected" : ""}>Chronological (Year)</option>
+              </select>
+            </div>
           </div>
-          <div class="fd-ctrl-group">
-            <label for="fdStatus">Status:</label>
-            <select id="fdStatus" class="fd-select" ${activeTab === "deaths" ? "disabled" : ""}>${statusOptions}</select>
-          </div>
-          <div class="fd-ctrl-group">
-            <label for="fdSort">Sort:</label>
-            <select id="fdSort" class="fd-select">
-              <option value="calendar" ${sortMode === "calendar" ? "selected" : ""}>By Calendar Month</option>
-              <option value="year" ${sortMode === "year" ? "selected" : ""}>Chronological (Year)</option>
-            </select>
-          </div>
-        </div>
-      `;
+        `;
 
       let bodyHTML = `<p class="fd-summary">Showing <strong>${filtered.length}</strong> record${filtered.length === 1 ? "" : "s"}.</p>`;
 
       if (filtered.length === 0) {
         bodyHTML += `<p class="status-note">No records match these filters yet.</p>`;
+      } else if (activeTab === "cemeteries") {
+        // Group by Burial_Place
+        const groupsMap = {};
+        const unknownGroup = [];
+
+        filtered.forEach(item => {
+          if (!item.burialPlace) {
+            unknownGroup.push(item);
+          } else {
+            const key = item.burialPlace.toLowerCase();
+            if (!groupsMap[key]) {
+              groupsMap[key] = {
+                name: item.burialPlace,
+                url: item.burialUrl,
+                note: item.burialNote,
+                items: []
+              };
+            }
+            groupsMap[key].items.push(item);
+          }
+        });
+
+        const groupList = Object.values(groupsMap).sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+        );
+
+        groupList.forEach(g => {
+          g.items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+          const noteHTML = g.note ? `<p class="fd-place-note">${esc(g.note)}</p>` : "";
+          bodyHTML += `
+            <div class="fd-month-section">
+              <h3 class="fd-month-heading"><span>${placeLinkHTML(g.name, g.url)}</span><span>${g.items.length}</span></h3>
+              ${noteHTML}
+              <ul class="fd-list">${g.items.map(renderRowHTML).join("")}</ul>
+            </div>
+          `;
+        });
+
+        if (unknownGroup.length) {
+          unknownGroup.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+          bodyHTML += `
+            <div class="fd-month-section">
+              <h3 class="fd-month-heading"><span>Unspecified Cemetery / Burial Place Unknown</span><span>${unknownGroup.length}</span></h3>
+              <ul class="fd-list">${unknownGroup.map(renderRowHTML).join("")}</ul>
+            </div>
+          `;
+        }
       } else if (sortMode === "year") {
         const sorted = [...filtered].sort((a, b) => {
           const yA = (a.parts && a.parts.year) || 9999;
@@ -488,20 +664,37 @@
         }
       });
 
-      root.querySelector("#fdMonth").addEventListener("change", e => {
-        filterMonth = e.target.value;
-        renderView();
-      });
+      const monthEl = root.querySelector("#fdMonth");
+      if (monthEl) {
+        monthEl.addEventListener("change", e => {
+          filterMonth = e.target.value;
+          renderView();
+        });
+      }
 
-      root.querySelector("#fdStatus").addEventListener("change", e => {
-        filterStatus = e.target.value;
-        renderView();
-      });
+      const statusEl = root.querySelector("#fdStatus");
+      if (statusEl) {
+        statusEl.addEventListener("change", e => {
+          filterStatus = e.target.value;
+          renderView();
+        });
+      }
 
-      root.querySelector("#fdSort").addEventListener("change", e => {
-        sortMode = e.target.value;
-        renderView();
-      });
+      const sortEl = root.querySelector("#fdSort");
+      if (sortEl) {
+        sortEl.addEventListener("change", e => {
+          sortMode = e.target.value;
+          renderView();
+        });
+      }
+
+      const cemEl = root.querySelector("#fdCemetery");
+      if (cemEl) {
+        cemEl.addEventListener("change", e => {
+          filterCemetery = e.target.value;
+          renderView();
+        });
+      }
     }
 
     function renderRowHTML(item) {
@@ -520,9 +713,36 @@
         `;
       }
 
-      const statusTag = activeTab === "births"
-        ? `<span class="fd-tag">${item.status === "living" ? "Living" : "Deceased"}</span>`
-        : "";
+      if (activeTab === "cemeteries") {
+        const plotTag = item.plotId
+          ? `<span class="fd-burial-meta">Plot: ${esc(item.plotId)}</span>`
+          : "";
+        return `
+          <li class="fd-row">
+            <span class="fd-date">${esc(item.dateStr)}</span>
+            <span>${personLinkHTML(item)}</span>
+            ${plotTag}
+          </li>
+        `;
+      }
+
+      if (activeTab === "deaths") {
+        const burialParts = [];
+        if (item.burialPlace) burialParts.push(placeLinkHTML(item.burialPlace, item.burialUrl));
+        if (item.plotId) burialParts.push(`Plot: ${esc(item.plotId)}`);
+        const burialMeta = burialParts.length
+          ? `<span class="fd-burial-meta">${burialParts.join(" &bull; ")}</span>`
+          : "";
+        return `
+          <li class="fd-row">
+            <span class="fd-date">${esc(item.dateStr)}</span>
+            <span>${personLinkHTML(item)}</span>
+            ${burialMeta}
+          </li>
+        `;
+      }
+
+      const statusTag = `<span class="fd-tag">${item.status === "living" ? "Living" : "Deceased"}</span>`;
       return `
         <li class="fd-row">
           <span class="fd-date">${esc(item.dateStr)}</span>
@@ -538,6 +758,7 @@
   window.handleFdWho = function (res) { whoData = res; buildReport(); };
   window.handleFdWhen = function (res) { whenData = res; buildReport(); };
   window.handleFdMarriages = function (res) { marriagesData = res; buildReport(); };
+  window.handleFdWhere = function (res) { whereData = res; buildReport(); };
 
   function init() {
     const base = "https://docs." + "google.com" + "/spreadsheets/d/" + SHEET_ID;
@@ -545,7 +766,8 @@
     [
       [WHO_TAB, "handleFdWho"],
       [WHEN_TAB, "handleFdWhen"],
-      [MARRIAGES_TAB, "handleFdMarriages"]
+      [MARRIAGES_TAB, "handleFdMarriages"],
+      [WHERE_TAB, "handleFdWhere"]
     ].forEach(([tab, handler]) => {
       const s = document.createElement("script");
       s.src = `${base}/gviz/tq?sheet=${encodeURIComponent(tab)}&tqx=out:json;responseHandler:${handler}&headers=1`;
@@ -559,3 +781,4 @@
     init();
   }
 })();
+
